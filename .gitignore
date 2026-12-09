@@ -1,0 +1,14 @@
+[Bb]in/
+[Oo]bj/
+TestResults/
+.vs/
+.idea/
+.DS_Store
+*.user
+*.suo
+*.pfx
+*.p12
+*.key
+.env
+.env.*
+artifacts/
