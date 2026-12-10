@@ -34,6 +34,9 @@ public sealed class CategoriesTests
         using var response = await client.GetAsync(Route);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+
+        using var summary = await client.GetAsync($"{Route}/summary");
+        Assert.That(summary.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
 
     [Test]
@@ -282,6 +285,29 @@ public sealed class CategoriesTests
             Assert.That(persisted.IsActive, Is.True);
             Assert.That(persisted.Version, Is.EqualTo(snapshotA.Version));
         });
+    }
+
+    [Test]
+    [Category("PostgreSQL")]
+    public async Task Summary_counts_only_the_callers_categories_by_status()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = ConnectTestDatabase(factory);
+        using var owner = await CreateOwnerClientAsync(app);
+        using var other = await CreateOwnerClientAsync(app);
+
+        var empty = (await owner.GetFromJsonAsync<CategorySummary>($"{Route}/summary"))!;
+        Assert.That(empty, Is.EqualTo(new CategorySummary(0, 0)));
+
+        using var first = await CreateAsync(owner, "One");
+        using var second = await CreateAsync(owner, "Two");
+        using var foreign = await CreateAsync(other, "Foreign");
+        using var deactivate = await SendAsync(owner, HttpMethod.Patch, $"{second.Headers.Location!.AbsolutePath}/status",
+            second.Headers.ETag!.ToString(), new { IsActive = false });
+        Assert.That(deactivate.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var summary = (await owner.GetFromJsonAsync<CategorySummary>($"{Route}/summary"))!;
+        Assert.That(summary, Is.EqualTo(new CategorySummary(1, 1)));
     }
 
     [Test]

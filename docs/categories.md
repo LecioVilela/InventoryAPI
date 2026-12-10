@@ -14,6 +14,7 @@ Use o endereço local `https://localhost:7080/api/` e envie `Authorization: Bear
 | --- | --- | --- | --- |
 | `POST /api/categories` | `{"name":"Escritório"}` | `201` com a categoria, `Location` e `ETag` | `400` inválido, `409` nome já usado |
 | `GET /api/categories` | `page`, `pageSize` e `isActive` opcionais | `200` com a página | `400` consulta inválida |
+| `GET /api/categories/summary` | nenhum | `200` com `{"activeCount":0,"inactiveCount":0}` das categorias do usuário | `401` sem token |
 | `GET /api/categories/{id}` | UUID | `200` com a categoria e `ETag` | `404` fora do escopo ou inexistente |
 | `PUT /api/categories/{id}` | `{"name":"Material de escritório"}` e `If-Match` | `200` com a categoria e novo `ETag` | `400`, `404`, `409`, `412` versão antiga, `428` precondição ausente |
 | `PATCH /api/categories/{id}/status` | `{"isActive":false}` e `If-Match` | `200` com a categoria e novo `ETag` | `400`, `404`, `412`, `428` |

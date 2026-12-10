@@ -50,6 +50,13 @@ public sealed class CategoriesController(CategoryService categories) : Controlle
         [FromQuery] bool? isActive = null) =>
         Ok(await categories.ListAsync(OwnerId, isActive, page, pageSize, cancellationToken));
 
+    [HttpGet("summary")]
+    [EndpointSummary("Count the caller's categories by status")]
+    [ProducesResponseType<CategorySummary>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    public async Task<ActionResult<CategorySummary>> Summary(CancellationToken cancellationToken) =>
+        Ok(await categories.GetSummaryAsync(OwnerId, cancellationToken));
+
     [HttpGet("{id:guid}")]
     [EndpointSummary("Get a private category")]
     [EndpointDescription("Returns the category and its current ETag for conditional writes.")]

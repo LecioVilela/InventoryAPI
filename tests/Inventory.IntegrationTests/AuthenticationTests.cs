@@ -57,6 +57,23 @@ public sealed class AuthenticationTests
     }
 
     [Test]
+    public async Task Registration_rejects_a_username_outside_the_letters_only_rule()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory, null);
+        using var client = CreateClient(app);
+
+        foreach (var username in new[] { "John3", "Jo.hn", "José", "Ana  Silva", " Ana", "Ana " })
+        {
+            using var response = await client.PostAsJsonAsync("/api/users",
+                new { Username = username, Email = "demo@example.test", Password = TestPassword });
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), username);
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.That(problem.RootElement.GetProperty("errors").TryGetProperty("username", out _), Is.True, username);
+        }
+    }
+
+    [Test]
     public async Task Database_failure_returns_problem_details_without_exposing_credentials_or_exception()
     {
         using var factory = new InventoryApiFactory();
@@ -125,14 +142,48 @@ public sealed class AuthenticationTests
     {
         using var factory = new InventoryApiFactory();
         using var app = PostgresIntegrationTests.WithRuntimeConnection(factory, null);
-        using var client = CreateClient(app);
         var id = Guid.NewGuid();
+        using var withUser = app.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddScoped<IUserStore>(_ => new FixedUserStore(new InventoryUser(id, "Ana Silva", "A@B.C", "hash")))));
+        using var client = CreateClient(withUser);
         client.DefaultRequestHeaders.Authorization = new("Bearer", CreateToken("valid", id));
         using var response = await client.GetAsync("/api/users/me");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.That(json.RootElement.GetProperty("userId").GetGuid(), Is.EqualTo(id));
+        Assert.That(json.RootElement.GetProperty("userName").GetString(), Is.EqualTo("Ana Silva"));
     }
+
+    [Test]
+    public async Task Identity_route_returns_401_when_the_token_user_no_longer_exists()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory, null);
+        using var withoutUser = app.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddScoped<IUserStore>(_ => new FixedUserStore(null))));
+        using var client = CreateClient(withoutUser);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", CreateToken("valid", Guid.NewGuid()));
+        using var response = await client.GetAsync("/api/users/me");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(response.Headers.WwwAuthenticate.Select(header => header.Scheme), Does.Contain("Bearer"));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+    }
+
+    private sealed class FixedUserStore(InventoryUser? user) : IUserStore
+    {
+        public Task InsertIfNewAsync(InventoryUser user, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<InventoryUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult(id == user?.Id ? user : null);
+
+        public Task<InventoryUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task TryReplaceHashAsync(Guid id, string currentHash, string replacementHash,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
 
     [Test]
     public async Task Native_openapi_describes_anonymous_credentials_and_bearer_protected_identity()

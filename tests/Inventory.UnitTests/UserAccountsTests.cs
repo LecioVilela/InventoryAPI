@@ -48,9 +48,22 @@ public sealed class UserAccountsTests
         Assert.That(passwords.DummyVerificationCalled, Is.True);
     }
 
+    [Test]
+    public async Task User_name_is_looked_up_by_identifier_and_missing_users_have_none()
+    {
+        var user = new InventoryUser(Guid.NewGuid(), "Ana Silva", "USER@EXAMPLE.TEST", "hash");
+        var accounts = new UserAccounts(new UserStore(user), new TestPasswords(PasswordVerification.Valid));
+
+        Assert.That(await accounts.GetUserNameAsync(user.Id, CancellationToken.None), Is.EqualTo("Ana Silva"));
+        Assert.That(await accounts.GetUserNameAsync(Guid.NewGuid(), CancellationToken.None), Is.Null);
+    }
+
     private sealed class UserStore(InventoryUser? user) : IUserStore
     {
         public (Guid, string, string, CancellationToken)? Replacement { get; private set; }
+
+        public Task<InventoryUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult(id == user?.Id ? user : null);
 
         public Task InsertIfNewAsync(InventoryUser user, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

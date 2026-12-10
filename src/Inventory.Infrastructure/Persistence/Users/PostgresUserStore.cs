@@ -21,6 +21,10 @@ internal sealed class PostgresUserStore(InventoryDbContext database) : IUserStor
         }
     }
 
+    public Task<InventoryUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        database.Set<InventoryUser>().AsNoTracking()
+            .SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
+
     public Task<InventoryUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>
         database.Set<InventoryUser>().AsNoTracking()
             .SingleOrDefaultAsync(user => user.NormalizedEmail == normalizedEmail, cancellationToken);

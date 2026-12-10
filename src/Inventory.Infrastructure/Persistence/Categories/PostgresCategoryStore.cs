@@ -41,6 +41,18 @@ internal sealed class PostgresCategoryStore(InventoryDbContext database) : ICate
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<CategorySummary> CountByStatusAsync(Guid ownerId, CancellationToken cancellationToken)
+    {
+        var counts = await database.Set<Category>().AsNoTracking()
+            .Where(category => category.OwnerId == ownerId)
+            .GroupBy(category => category.IsActive)
+            .Select(group => new { IsActive = group.Key, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+
+        return new(counts.FirstOrDefault(row => row.IsActive)?.Count ?? 0,
+            counts.FirstOrDefault(row => !row.IsActive)?.Count ?? 0);
+    }
+
     public async Task<CategoryWriteStatus> TryUpdateAsync(Category category, Guid expectedVersion,
         CancellationToken cancellationToken)
     {

@@ -6,9 +6,9 @@ O InventoryMobile usa `POST /api/users` para cadastro e `PUT /api/users/login` p
 
 | Operação | Entrada | Respostas |
 | --- | --- | --- |
-| `POST /api/users` | `Username` de 1–80 caracteres, `Email` válido de até 254, `Password` de 12–128 e `UserId` opcional | `204` para e-mail novo ou já registrado, `400` para entrada inválida e `429` para limite excedido |
+| `POST /api/users` | `Username` obrigatório de 1–80 caracteres, somente letras A–Z (sem acentos, números ou símbolos) com um único espaço entre palavras e sem espaços nas pontas, `Email` válido de até 254, `Password` de 12–128 e `UserId` opcional | `204` para e-mail novo ou já registrado, `400` para entrada inválida (erro em `username` quando a regra falha) e `429` para limite excedido |
 | `PUT /api/users/login` | `Email` válido de até 254 e `Password` de 1–128 caracteres | `200` com `{"AccessToken":"..."}`, `400` para entrada inválida, `401` para credenciais inválidas e `429` para limite excedido |
-| `GET /api/users/me` | `Authorization: Bearer <token>` | `200` com `userId` ou `401` para token ausente ou inválido |
+| `GET /api/users/me` | `Authorization: Bearer <token>` | `200` com `userId` e `userName` ou `401` para token ausente, inválido ou de usuário que não existe mais |
 
 O binder aceita propriedades de entrada sem distinguir maiúsculas de minúsculas. A API gera o UUID, ignora o `UserId` enviado e normaliza o e-mail com `Trim` e maiúsculas invariantes. O nome é tratado como nome de exibição e pode se repetir. O índice único no e-mail normalizado protege registros concorrentes. Um cadastro repetido preserva o nome e a senha existentes. Ambas as requisições seguem o caminho de hash e escrita, mas diferenças de latência e outros canais ainda podem revelar a existência de uma conta.
 

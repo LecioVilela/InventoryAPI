@@ -35,6 +35,9 @@ public sealed class CategoryService(ICategoryStore store)
         return new(items.Take(pageSize).ToArray(), page, pageSize, page < MaxPage && items.Count > pageSize);
     }
 
+    public Task<CategorySummary> GetSummaryAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        store.CountByStatusAsync(ownerId, cancellationToken);
+
     public Task<CategoryWriteResult> RenameAsync(Guid ownerId, Guid id, string name, Guid expectedVersion,
         CancellationToken cancellationToken) =>
         UpdateAsync(ownerId, id, expectedVersion, category => category.Rename(name), cancellationToken);
@@ -72,6 +75,7 @@ public interface ICategoryStore
     Task<IReadOnlyList<CategoryItem>> ListAsync(Guid ownerId, bool? isActive, int offset, int limit,
         CancellationToken cancellationToken);
     Task<CategoryWriteStatus> TryUpdateAsync(Category category, Guid expectedVersion, CancellationToken cancellationToken);
+    Task<CategorySummary> CountByStatusAsync(Guid ownerId, CancellationToken cancellationToken);
 }
 
 public enum CategoryWriteStatus
@@ -86,3 +90,5 @@ public sealed record CategoryWriteResult(CategoryWriteStatus Status, CategoryDet
 public sealed record CategoryDetails(CategoryItem Item, Guid Version);
 public sealed record CategoryItem(Guid Id, string Name, bool IsActive);
 public sealed record CategoryPage(IReadOnlyList<CategoryItem> Items, int Page, int PageSize, bool HasNextPage);
+
+public sealed record CategorySummary(int ActiveCount, int InactiveCount);

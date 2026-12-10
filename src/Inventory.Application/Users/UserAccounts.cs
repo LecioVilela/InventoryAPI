@@ -8,7 +8,7 @@ public sealed class UserAccounts(IUserStore users, IUserPasswords passwords)
     {
         var userId = Guid.CreateVersion7();
         var hash = passwords.Hash(password);
-        var user = new InventoryUser(userId, username.Trim(), NormalizeEmail(email), hash);
+        var user = InventoryUser.Create(userId, username.Trim(), NormalizeEmail(email), hash);
         await users.InsertIfNewAsync(user, cancellationToken);
     }
 
@@ -30,11 +30,15 @@ public sealed class UserAccounts(IUserStore users, IUserPasswords passwords)
     }
 
     public static string NormalizeEmail(string email) => email.Trim().ToUpperInvariant();
+
+    public async Task<string?> GetUserNameAsync(Guid id, CancellationToken cancellationToken) =>
+        (await users.FindByIdAsync(id, cancellationToken))?.Username;
 }
 
 public interface IUserStore
 {
     Task InsertIfNewAsync(InventoryUser user, CancellationToken cancellationToken);
+    Task<InventoryUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<InventoryUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken);
     Task TryReplaceHashAsync(Guid id, string currentHash, string replacementHash, CancellationToken cancellationToken);
 }

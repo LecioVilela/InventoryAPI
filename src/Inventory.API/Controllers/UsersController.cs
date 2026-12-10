@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Flunt.Validations;
 using Inventory.API.Authentication;
 using Inventory.Application.Users;
+using Inventory.Domain.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -25,9 +26,9 @@ public sealed class UsersController(UserAccounts accounts, InventoryJwt jwt) : C
     public async Task<IActionResult> Register(RegistrationRequest request, CancellationToken cancellationToken)
     {
         ValidateEmail(request.Email);
-        if (request.Username.Contains('\0'))
+        if (!InventoryUser.IsValidUsername(request.Username))
         {
-            ModelState.AddModelError("username", "Username must not contain a null character.");
+            ModelState.AddModelError("username", "Username must contain only letters and single spaces between words.");
         }
         if (!ModelState.IsValid)
         {
@@ -68,11 +69,22 @@ public sealed class UsersController(UserAccounts accounts, InventoryJwt jwt) : C
 
     [Authorize]
     [HttpGet("me")]
-    [EndpointSummary("Get the authenticated user identifier")]
+    [EndpointSummary("Get the authenticated user identifier and name")]
     [ProducesResponseType<CurrentUserResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
-    public ActionResult<CurrentUserResponse> Me() =>
-        Ok(new CurrentUserResponse(Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!)));
+    public async Task<ActionResult<CurrentUserResponse>> Me(CancellationToken cancellationToken)
+    {
+        var id = Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
+        var userName = await accounts.GetUserNameAsync(id, cancellationToken);
+        if (userName is null)
+        {
+            Response.Headers.WWWAuthenticate = "Bearer";
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Invalid credentials.");
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new CurrentUserResponse(id, userName));
+    }
 
     private void ValidateEmail(string email)
     {
@@ -109,4 +121,4 @@ public sealed class LoginRequest
 }
 
 public sealed record LoginResponse([property: JsonPropertyName("AccessToken")] string AccessToken);
-public sealed record CurrentUserResponse(Guid UserId);
+public sealed record CurrentUserResponse(Guid UserId, string UserName);
