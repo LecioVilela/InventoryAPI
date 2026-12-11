@@ -99,10 +99,17 @@ A API não aplica migrations na inicialização.
 dotnet restore InventoryAPI.slnx
 dotnet build InventoryAPI.slnx --no-restore
 dotnet test InventoryAPI.slnx --no-build --no-restore
-INVENTORY_POSTGRES_TESTS=1 dotnet test tests/Inventory.IntegrationTests/Inventory.IntegrationTests.csproj --no-build --no-restore
+./scripts/test-postgres.sh
 ```
 
-No PowerShell, defina `$env:INVENTORY_POSTGRES_TESTS = '1'` antes do último comando. Os casos PostgreSQL exigem loopback, o banco `inventory_test` e os respectivos papéis de teste. Eles verificam conectividade, `SELECT 1`, escopo do contexto, prontidão e privilégios usando catálogos do PostgreSQL. Na execução padrão, os dois casos relacionais ficam ignorados e os cenários de prontidão sem configuração e com um socket indisponível são executados. O projeto unitário está reservado aos futuros casos de uso.
+O script usa `pg_isready` para verificar `127.0.0.1:5432` e executa apenas os testes da categoria `PostgreSQL`. A sessão que o executa precisa ter acesso à rede local. Os casos usam o banco `inventory_test` e os papéis dedicados de teste.
+
+No PowerShell, execute o comando equivalente na raiz do repositório:
+
+```powershell
+$env:INVENTORY_POSTGRES_TESTS = '1'
+dotnet test tests/Inventory.IntegrationTests/Inventory.IntegrationTests.csproj --filter 'TestCategory=PostgreSQL'
+```
 
 Com a API em execução, `GET /health` verifica o processo. `GET /health/ready` retorna 200 quando a conexão do runtime abre e 503 com ProblemDetails quando está ausente ou indisponível. Se a prontidão falhar, verifique porta, regras HBA, permissões do arquivo de senhas e existência do banco e papel. Para testar a sessão diretamente com prompt de senha:
 
