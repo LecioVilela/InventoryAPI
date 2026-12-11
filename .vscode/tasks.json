@@ -7,10 +7,20 @@
       "command": "dotnet",
       "args": [
         "build",
-        "${workspaceFolder}/src/Inventory.API/Inventory.API.csproj",
+        "src/Inventory.API/Inventory.API.csproj",
         "--configuration",
         "Debug"
       ],
+      "osx": {
+        "command": "/bin/zsh",
+        "args": [
+          "-lc",
+          "exec dotnet build src/Inventory.API/Inventory.API.csproj --configuration Debug"
+        ]
+      },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "group": "build",
       "problemMatcher": "$msCompile"
     }

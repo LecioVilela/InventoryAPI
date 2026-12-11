@@ -7,6 +7,9 @@
       "request": "launch",
       "preLaunchTask": "build InventoryAPI (Debug)",
       "program": "${workspaceFolder}/src/Inventory.API/bin/Debug/net10.0/Inventory.API.dll",
+      "osx": {
+        "program": "${workspaceFolder}/src/Inventory.API/bin/Debug/net10.0/Inventory.API"
+      },
       "cwd": "${workspaceFolder}/src/Inventory.API",
       "launchSettingsFilePath": "${workspaceFolder}/src/Inventory.API/Properties/launchSettings.json",
       "launchSettingsProfile": "InventoryAPI"
