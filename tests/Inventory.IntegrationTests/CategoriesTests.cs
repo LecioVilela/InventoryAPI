@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using Inventory.API.Contracts;
 using Inventory.Application.Categories;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -260,7 +261,7 @@ public sealed class CategoriesTests
         using var owner = await CreateOwnerClientAsync(app);
         using var creation = await CreateAsync(owner, "Original");
         var item = (await creation.Content.ReadFromJsonAsync<CategoryItem>())!;
-        var identity = await owner.GetFromJsonAsync<Inventory.API.Controllers.CurrentUserResponse>("/api/users/me");
+        var identity = await owner.GetFromJsonAsync<CurrentUserResponse>("/api/users/me");
 
         await using var scopeA = app.Services.CreateAsyncScope();
         await using var scopeB = app.Services.CreateAsyncScope();

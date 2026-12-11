@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Flunt.Validations;
 using Inventory.API.Authentication;
+using Inventory.API.Contracts;
 using Inventory.Application.Categories;
 using Inventory.Domain.Categories;
 using Microsoft.AspNetCore.Authorization;
@@ -171,15 +172,4 @@ public sealed class CategoriesController(CategoryService categories) : Controlle
 
     private void SetEntityTag(CategoryDetails details) => Response.Headers.ETag = EntityTag(details.Version);
     private static string EntityTag(Guid version) => $"\"{version:D}\"";
-}
-
-public sealed class CategoryNameRequest
-{
-    [Required, StringLength(Category.MaxNameLength, MinimumLength = 1)]
-    public string Name { get; init; } = null!;
-}
-
-public sealed class CategoryStatusRequest
-{
-    public required bool IsActive { get; init; }
 }

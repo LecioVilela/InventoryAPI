@@ -10,7 +10,7 @@ public sealed class InventoryJwt(string issuer, string audience, SymmetricSecuri
 {
     internal const string SubjectClaim = JwtRegisteredClaimNames.Sub;
     private const string Algorithm = SecurityAlgorithms.HmacSha256;
-    private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(60);
 
     public static InventoryJwt Load(IConfiguration configuration)
     {

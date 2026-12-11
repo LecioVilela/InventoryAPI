@@ -1,3 +1,4 @@
+using Inventory.Infrastructure.Persistence.Catalog;
 using Inventory.Application.Categories;
 using Inventory.Infrastructure.Persistence.Categories;
 using Inventory.Application.Users;
@@ -14,6 +15,8 @@ public static class InventoryPersistence
 {
     public static IServiceCollection AddInventoryPersistence(this IServiceCollection services)
     {
+        services.AddScoped<CatalogStore>();
+        services.AddScoped<StockStore>();
         services.AddScoped<IUserStore, PostgresUserStore>();
         services.AddScoped<ICategoryStore, PostgresCategoryStore>();
         services.AddOptions<InventoryDatabaseOptions>()

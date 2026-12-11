@@ -1,8 +1,7 @@
-using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
-using System.Text.Json.Serialization;
 using Flunt.Validations;
 using Inventory.API.Authentication;
+using Inventory.API.Contracts;
 using Inventory.Application.Users;
 using Inventory.Domain.Users;
 using Microsoft.AspNetCore.Authorization;
@@ -96,29 +95,3 @@ public sealed class UsersController(UserAccounts accounts, InventoryJwt jwt) : C
         }
     }
 }
-
-public sealed class RegistrationRequest
-{
-    public Guid? UserId { get; init; }
-
-    [Required, StringLength(80, MinimumLength = 1)]
-    public string Username { get; init; } = null!;
-
-    [Required, StringLength(254, MinimumLength = 1)]
-    public string Email { get; init; } = null!;
-
-    [Required, StringLength(128, MinimumLength = 12), DataType(DataType.Password)]
-    public string Password { get; init; } = null!;
-}
-
-public sealed class LoginRequest
-{
-    [Required, StringLength(254, MinimumLength = 1)]
-    public string Email { get; init; } = null!;
-
-    [Required, StringLength(128, MinimumLength = 1), DataType(DataType.Password)]
-    public string Password { get; init; } = null!;
-}
-
-public sealed record LoginResponse([property: JsonPropertyName("AccessToken")] string AccessToken);
-public sealed record CurrentUserResponse(Guid UserId, string UserName);

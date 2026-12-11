@@ -1,3 +1,4 @@
+using Inventory.API.Contracts;
 using Inventory.API.Hosting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -40,5 +41,3 @@ public sealed class HealthController(HealthCheckService healthChecks) : Controll
         return Ok(new HealthResponse(report.Status.ToString()));
     }
 }
-
-public sealed record HealthResponse(string Status);

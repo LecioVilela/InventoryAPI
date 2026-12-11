@@ -1,0 +1,58 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using Inventory.API.Authentication;
+using Inventory.API.Contracts;
+using Inventory.Domain.Catalog;
+using Inventory.Infrastructure.Persistence.Catalog;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Inventory.API.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/stock")]
+public sealed class StockController(CatalogStore catalog, StockStore stock) : ControllerBase
+{
+    private Guid OwnerId => Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
+
+    [HttpGet]
+    public async Task<ActionResult<CatalogPage>> List(CancellationToken token,
+        [FromQuery, Range(1, CatalogStore.MaxPage)] int page = 1, [FromQuery] bool? isActive = null,
+        [FromQuery] bool outOfStock = false) =>
+        Ok(await catalog.ListAsync(OwnerId, CatalogKind.Product, isActive, page, token, outOfStock));
+
+    [HttpGet("summary")]
+    public async Task<ActionResult<CatalogSummary>> Summary(CancellationToken token) =>
+        Ok(await catalog.SummarizeAsync(OwnerId, CatalogKind.Product, token));
+
+    [HttpGet("recent-movements")]
+    public async Task<ActionResult<IReadOnlyList<RecentStockMovement>>> RecentMovements(CancellationToken token) =>
+        Ok(await stock.ListRecentAsync(OwnerId, token));
+
+    [HttpPost("{id:guid}/movements")]
+    public async Task<IActionResult> Move(Guid id, StockRequest request, CancellationToken token)
+    {
+        if (request.OperationId == Guid.Empty || request.Version == Guid.Empty
+            || !Enum.TryParse<StockOperation>(request.Operation, true, out var operation)
+            || !operation.ToString().Equals(request.Operation, StringComparison.OrdinalIgnoreCase)
+            || request.Amount < 0 || (request.Amount == 0 && operation != StockOperation.Adjust))
+        {
+            ModelState.AddModelError("movement", "Send a movement ID, version, Add/Remove/Adjust and a valid quantity.");
+            return ValidationProblem();
+        }
+
+        var result = await stock.MoveAsync(OwnerId, id, request.OperationId, request.Version, operation, request.Amount, token);
+        return result switch
+        {
+            StockResult.Saved => NoContent(),
+            StockResult.NotFound => Problem(statusCode: 404, title: "Product not found."),
+            StockResult.Changed => Problem(statusCode: 412, title: "Stock changed. Refresh and try again."),
+            StockResult.Blocked => Problem(statusCode: 409, title: "Outgoing stock is blocked while the product is inactive."),
+            StockResult.BlockedByCategory => Problem(statusCode: 409, title: "Outgoing stock is blocked while the category is inactive."),
+            StockResult.InsufficientStock => Problem(statusCode: 409, title: "Insufficient stock."),
+            StockResult.OperationIdInUse => Problem(statusCode: 409, title: "This movement ID is already in use."),
+            _ => Problem(statusCode: 400, title: "Invalid stock quantity.")
+        };
+    }
+}

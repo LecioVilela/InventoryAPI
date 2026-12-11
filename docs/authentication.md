@@ -31,7 +31,7 @@ Execute uma vez no terminal macOS na raiz do InventoryAPI. A chave aleatória pa
 
 O processo valida a chave antes de iniciar. O valor deve ser Base64 com pelo menos 32 bytes aleatórios. `Jwt:Issuer` e `Jwt:Audience` ficam definidos como `InventoryAPI` e `InventoryMobile` em `appsettings.json`. Use uma fonte segura de configuração para fornecer a chave fora de Development. User Secrets é local e grava texto simples com as permissões do perfil do usuário.
 
-A API emite access tokens HS256 com validade de 15 minutos. A verificação exige assinatura HS256, correspondência exata de emissor e público, expiração e sujeito UUID, com tolerância de relógio de 30 segundos. O token contém apenas o identificador de usuário e informações de emissão e validade. Ao substituir a chave, os tokens assinados com a chave antiga deixam de ser aceitos.
+A API emite access tokens HS256 com validade de 60 minutos. A verificação exige assinatura HS256, correspondência exata de emissor e público, expiração e sujeito UUID, com tolerância de relógio de 30 segundos. O token contém apenas o identificador de usuário e informações de emissão e validade. Ao substituir a chave, os tokens assinados com a chave antiga deixam de ser aceitos.
 
 ## Migration de usuários
 
