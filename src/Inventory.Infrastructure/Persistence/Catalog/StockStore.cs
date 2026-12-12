@@ -6,6 +6,41 @@ namespace Inventory.Infrastructure.Persistence.Catalog;
 
 public sealed class StockStore(InventoryDbContext database)
 {
+    private const int HistoryPageSize = 20;
+
+    public async Task<StockMovementPage> ListMovementsAsync(Guid ownerId, DateTimeOffset? before, Guid? beforeId,
+        Guid? productId, CancellationToken token)
+    {
+        var query = from movement in database.Set<StockMovement>()
+                    join product in database.Set<CatalogEntry>()
+                        on new { movement.OwnerId, Id = movement.ProductId } equals new { product.OwnerId, product.Id }
+                    where movement.OwnerId == ownerId && product.Kind == CatalogKind.Product
+                    select new { Movement = movement, ProductName = product.Name };
+        if (productId is Guid selectedProduct)
+        {
+            query = query.Where(row => row.Movement.ProductId == selectedProduct);
+        }
+        if (before is { } time && beforeId is { } id)
+        {
+            var utcTime = time.ToUniversalTime();
+            query = query.Where(row => row.Movement.RecordedAt < utcTime
+                || (row.Movement.RecordedAt == utcTime && row.Movement.Id.CompareTo(id) < 0));
+        }
+
+        var rows = await query.OrderByDescending(row => row.Movement.RecordedAt)
+            .ThenByDescending(row => row.Movement.Id)
+            .Select(row => new
+            {
+                row.Movement.Id, row.Movement.ProductId, row.ProductName, row.Movement.Operation,
+                row.Movement.Amount, row.Movement.PreviousQuantity, row.Movement.Quantity, row.Movement.RecordedAt
+            }).Take(HistoryPageSize + 1).ToListAsync(token);
+        var items = rows.Take(HistoryPageSize).Select(row => new StockMovementItem(
+            row.Id, row.ProductId, row.ProductName, row.Operation.ToString(), row.Amount,
+            row.PreviousQuantity, row.Quantity, row.RecordedAt)).ToArray();
+        var last = rows.Count > HistoryPageSize ? items[^1] : null;
+        return new StockMovementPage(items, last?.RecordedAt, last?.Id);
+    }
+
     public async Task<IReadOnlyList<RecentStockMovement>> ListRecentAsync(Guid ownerId, CancellationToken token) =>
         await (from movement in database.Set<StockMovement>()
                join product in database.Set<CatalogEntry>()
@@ -96,3 +131,6 @@ public sealed class StockStore(InventoryDbContext database)
 }
 
 public sealed record RecentStockMovement(Guid ProductId, string ProductName, int QuantityChange, DateTimeOffset RecordedAt);
+public sealed record StockMovementItem(Guid Id, Guid ProductId, string ProductName, string Operation, int Amount,
+    int PreviousQuantity, int Quantity, DateTimeOffset RecordedAt);
+public sealed record StockMovementPage(IReadOnlyList<StockMovementItem> Items, DateTimeOffset? NextRecordedAt, Guid? NextId);

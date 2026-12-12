@@ -15,6 +15,7 @@ internal sealed class InventoryApiFactory(string environment = "Development") : 
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Inventory:ApplyLocalMigrations"] = "false",
                 ["Jwt:Issuer"] = "InventoryAPI.Tests",
                 ["Jwt:Audience"] = "InventoryMobile.Tests",
                 ["Jwt:SigningKey"] = Convert.ToBase64String(SigningKey)

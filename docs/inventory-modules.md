@@ -4,13 +4,16 @@ All routes require the authenticated owner's Bearer token. Data is scoped by the
 
 | Route | Operations |
 | --- | --- |
-| `/api/products` | List, create and get products, edit their details and change their status. |
+| `/api/products` | List, create and get products, edit their details and change their status. `search` matches a literal substring of the product name, case-insensitively. |
 | `/api/suppliers` | The same catalog operations, using the supplier name. |
-| `/api/stock` | List products with their physical unit quantities. Add `outOfStock=true` to list only zero balances. |
-| `/api/stock/summary` | Count active, inactive and zero-balance products across the owner's complete inventory. |
+| `/api/stock` | List products with their physical unit quantities. Use `outOfStock=true` for zero balances or `lowStock=true` for positive available balances at or below their configured minimum. |
+| `/api/stock/summary` | Count active, inactive, zero-balance and low-stock products across the owner's complete inventory. |
 | `/api/stock/recent-movements` | Return the owner's latest three additions or removals, with product ID, current name, signed unit change and timestamp. |
+| `/api/stock/movements` | Return recorded additions, removals and adjustments with current product name and before/after balances. Results are ordered newest first and paged with a cursor. |
 
 For Products and Suppliers, `POST` accepts `name` (1–80 characters, unique within each owner and module). Products also accept nullable `presentation` (for example, `10 mL`) and `categoryId`. A linked category must belong to the caller. Use `PUT /{id}` to edit and `PATCH /{id}/status` with `{ "isActive": false }` to deactivate. Both updates require `If-Match` with the current quoted `version` from the list, or the ETag from `GET /{id}`. A stale version returns 412.
+
+Products also accept nullable `minimumQuantity` (a nonnegative integer) and `supplierId`. A newly linked supplier must be active and owned by the caller; an existing link remains valid if that supplier is later deactivated. For compatibility with older clients, omitting either new field on `PUT` preserves its current value; send explicit `null` to clear it. Existing products start without a minimum or supplier.
 
 ## Stock movements
 
@@ -25,30 +28,21 @@ Send `POST /api/stock/{productId}/movements` with:
 }
 ```
 
-Use the product's current `version`. `Add` and `Remove` take a positive unit quantity. `Adjust` sets the physical quantity and accepts zero. A successful write returns 204. Retrying the same movement with the same operation ID does not apply it twice. Concurrent updates with stale versions return 412. Insufficient stock or removal from an inactive product returns 409.
+Use the product's current `version`. `amount` is required. `Add` and `Remove` take a positive unit quantity. `Adjust` sets the physical quantity and accepts an explicit zero. A successful write returns 204. Retrying the same movement with the same operation ID does not apply it twice. Concurrent updates with stale versions return 412. Insufficient stock or removal from an inactive product returns 409.
+
+For product history, include the same optional `productId` on every page. For history, request `/api/stock/movements` and pass both `nextRecordedAt` as `before` and `nextId` as `beforeId` to fetch the next page. Null cursor values mean there are no more pages. The history contains only movements that were actually recorded; product names are their current names.
 
 Products and Stock report `isActive: true` when the product has a positive balance, has no manual block and has no inactive category. A new or depleted product with zero units is inactive. The product status write controls the manual block, exposed as `isManuallyBlocked`. An inactive category is reported separately as `isBlockedByCategory` and prevents outgoing stock, including downward adjustments. Stock entries can still increase the physical balance. Reactivating the category restores availability when the product has a positive balance and its manual block is clear.
 
-Stock filters and counts use effective availability. `outOfStockCount` counts all zero-balance products. The `outOfStock` list filter and `isActive` are intersected when both are supplied. Supplier status is independent of product quantity and category status.
+Stock filters and counts use effective availability. `outOfStockCount` counts all zero-balance products. `lowStockCount` excludes zero balances, manually blocked products and products blocked by inactive categories. Filters are intersected when supplied together. Supplier status is independent of product quantity and category status.
 
 ## Local database setup
 
-The API does not apply schema migrations on startup. From the repository root, use the already configured isolated test migrator and runtime roles:
+The InventoryAPI development profile applies reviewed local migrations before serving requests. The PostgreSQL test fixture uses a separate migration connection for `inventory_test`. From the repository root, validate the test database first and then launch the API.
 
 ```sh
-dotnet tool restore
-dotnet build InventoryAPI.slnx
-dotnet ef database update CreateCatalogAndStock --no-build \
-  --project src/Inventory.Infrastructure --startup-project src/Inventory.API -- --inventory-test
-INVENTORY_POSTGRES_TESTS=1 dotnet test tests/Inventory.IntegrationTests --no-build --filter TestCategory=PostgreSQL
+./scripts/test-postgres.sh
+dotnet run --project src/Inventory.API --launch-profile InventoryAPI
 ```
 
-The migration is additive and creates the catalog and movement tables. Apply it to `inventory_dev` only after reviewing the test result and approving the development destination:
-
-```sh
-dotnet ef database update CreateCatalogAndStock --no-build \
-  --project src/Inventory.Infrastructure --startup-project src/Inventory.API
-dotnet run --no-build --project src/Inventory.API --launch-profile InventoryAPI
-```
-
-The new modules require this schema and API version. See [PostgreSQL setup](postgresql.md) for role and connection configuration.
+See [PostgreSQL setup](postgresql.md) for connection names, review requirements and recovery.

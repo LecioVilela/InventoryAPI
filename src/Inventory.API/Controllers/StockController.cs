@@ -19,8 +19,8 @@ public sealed class StockController(CatalogStore catalog, StockStore stock) : Co
     [HttpGet]
     public async Task<ActionResult<CatalogPage>> List(CancellationToken token,
         [FromQuery, Range(1, CatalogStore.MaxPage)] int page = 1, [FromQuery] bool? isActive = null,
-        [FromQuery] bool outOfStock = false) =>
-        Ok(await catalog.ListAsync(OwnerId, CatalogKind.Product, isActive, page, token, outOfStock));
+        [FromQuery] bool outOfStock = false, [FromQuery] bool lowStock = false) =>
+        Ok(await catalog.ListAsync(OwnerId, CatalogKind.Product, isActive, page, token, outOfStock, lowStock: lowStock));
 
     [HttpGet("summary")]
     public async Task<ActionResult<CatalogSummary>> Summary(CancellationToken token) =>
@@ -30,19 +30,40 @@ public sealed class StockController(CatalogStore catalog, StockStore stock) : Co
     public async Task<ActionResult<IReadOnlyList<RecentStockMovement>>> RecentMovements(CancellationToken token) =>
         Ok(await stock.ListRecentAsync(OwnerId, token));
 
+    [HttpGet("movements")]
+    [EndpointSummary("List the caller's stock movements")]
+    public async Task<ActionResult<StockMovementPage>> Movements(CancellationToken token,
+        [FromQuery] DateTimeOffset? before = null, [FromQuery] Guid? beforeId = null,
+        [FromQuery] Guid? productId = null)
+    {
+        if (productId == Guid.Empty)
+        {
+            ModelState.AddModelError("productId", "Select a valid product.");
+            return ValidationProblem();
+        }
+
+        if (before.HasValue != beforeId.HasValue || beforeId == Guid.Empty)
+        {
+            ModelState.AddModelError("cursor", "Send both cursor values returned by the previous page.");
+            return ValidationProblem();
+        }
+
+        return Ok(await stock.ListMovementsAsync(OwnerId, before, beforeId, productId, token));
+    }
+
     [HttpPost("{id:guid}/movements")]
     public async Task<IActionResult> Move(Guid id, StockRequest request, CancellationToken token)
     {
         if (request.OperationId == Guid.Empty || request.Version == Guid.Empty
             || !Enum.TryParse<StockOperation>(request.Operation, true, out var operation)
             || !operation.ToString().Equals(request.Operation, StringComparison.OrdinalIgnoreCase)
-            || request.Amount < 0 || (request.Amount == 0 && operation != StockOperation.Adjust))
+            || request.Amount is not int amount || amount < 0 || (amount == 0 && operation != StockOperation.Adjust))
         {
             ModelState.AddModelError("movement", "Send a movement ID, version, Add/Remove/Adjust and a valid quantity.");
             return ValidationProblem();
         }
 
-        var result = await stock.MoveAsync(OwnerId, id, request.OperationId, request.Version, operation, request.Amount, token);
+        var result = await stock.MoveAsync(OwnerId, id, request.OperationId, request.Version, operation, amount, token);
         return result switch
         {
             StockResult.Saved => NoContent(),

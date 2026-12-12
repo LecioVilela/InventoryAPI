@@ -78,6 +78,18 @@ builder.Services.AddHttpsRedirection(options =>
 var app = builder.Build();
 _ = app.Services.GetRequiredService<InventoryJwt>();
 
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Inventory:ApplyLocalMigrations"))
+{
+    if (app.Configuration["Inventory:RequiredRuntimeDatabase"] != "inventory_dev")
+    {
+        throw new InvalidOperationException("Local API migrations require the inventory_dev development profile.");
+    }
+
+    await LocalMigrations.ApplyAsync("inventory_dev", app.Configuration.GetConnectionString("Inventory"),
+        app.Configuration.GetConnectionString("InventoryMigrations"), app.Lifetime.ApplicationStopping);
+    app.Logger.LogInformation("Local migrations verified for inventory_dev.");
+}
+
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();

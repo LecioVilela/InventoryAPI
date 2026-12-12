@@ -1,0 +1,14 @@
+@baseUrl = https://localhost:7081
+@token = replace-with-access-token
+
+### First page of recorded stock movements
+GET {{baseUrl}}/api/stock/movements
+Authorization: Bearer {{token}}
+
+### Next history page: replace both values with those from the previous response
+GET {{baseUrl}}/api/stock/movements?before=2026-12-12T12%3A00%3A00Z&beforeId=11111111-2222-3333-4444-555555555555
+Authorization: Bearer {{token}}
+
+### Invalid cursor: both values are required
+GET {{baseUrl}}/api/stock/movements?beforeId=11111111-2222-3333-4444-555555555555
+Authorization: Bearer {{token}}

@@ -34,6 +34,8 @@ public sealed class CatalogEntry
     public bool IsActive { get; private set; }
     public Guid Version { get; private set; }
     public int Quantity { get; private set; }
+    public int? MinimumQuantity { get; private set; }
+    public Guid? SupplierId { get; private set; }
 
     public static bool IsValidText(string? value) =>
         value is { Length: <= MaxTextLength } && !string.IsNullOrWhiteSpace(value) && !value.Contains('\0');
@@ -56,6 +58,18 @@ public sealed class CatalogEntry
     public void SetStatus(bool isActive)
     {
         IsActive = isActive;
+        Version = Guid.NewGuid();
+    }
+
+    public void SetProductDetails(int? minimumQuantity, Guid? supplierId)
+    {
+        if (Kind != CatalogKind.Product || minimumQuantity < 0 || supplierId == Guid.Empty)
+        {
+            throw new ArgumentException("The product details are invalid.");
+        }
+
+        MinimumQuantity = minimumQuantity;
+        SupplierId = supplierId;
         Version = Guid.NewGuid();
     }
 

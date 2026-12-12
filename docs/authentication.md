@@ -48,22 +48,7 @@ ConnectionStrings__InventoryMigrations= dotnet ef migrations script 0 CreateUser
 
 A opção `--inventory-test` seleciona `ConnectionStrings:InventoryTestMigrations` e exige `inventory_test` com seu papel de migrations. A opção padrão seleciona apenas `ConnectionStrings:InventoryMigrations` para `inventory_dev`.
 
-```sh
-dotnet ef database update 20261207185426_CreateUsers --no-build \
-  --project src/Inventory.Infrastructure --startup-project src/Inventory.API -- --inventory-test
-INVENTORY_POSTGRES_TESTS=1 dotnet test InventoryAPI.slnx --no-build --no-restore
-```
-
-Os testes relacionais fazem cadastro de contas sintéticas com identificadores exclusivos no banco isolado. O runtime de teste usa `InventoryTest`. O flag `INVENTORY_POSTGRES_TESTS=1` habilita os cenários PostgreSQL. Sem ele, esses cenários são ignorados pelo runner.
-
-Somente **após revisão e aprovação explícita do destino `inventory_dev`**, aplique como `inventory_migrator`:
-
-```sh
-dotnet ef database update 20261207185426_CreateUsers --no-build \
-  --project src/Inventory.Infrastructure --startup-project src/Inventory.API
-```
-
-A API não executa migrations no startup. Se a operação falhar, confira o destino, o papel e as entradas do histórico com a credencial de migrations antes de repetir. Erro de autenticação aponta para a configuração PostgreSQL, e erro de startup da chave JWT aponta para `Jwt:SigningKey`. [Configuração PostgreSQL](postgresql.md)
+Na raiz do repositório, execute `./scripts/test-postgres.sh`. A suíte aplica as migrations revisadas em `inventory_test` antes de criar dados sintéticos. Depois, `dotnet run --project src/Inventory.API --launch-profile InventoryAPI` atualiza `inventory_dev` com o papel de migrations antes de aceitar requisições. Consulte a [configuração do PostgreSQL](postgresql.md) para verificar as credenciais e o histórico. Evite usar a migration histórica desta seção como destino em um banco mais recente.
 
 ## Swagger UI e Scalar
 

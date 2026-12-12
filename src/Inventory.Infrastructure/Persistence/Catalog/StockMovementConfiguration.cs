@@ -21,6 +21,7 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         builder.Property(movement => movement.PreviousQuantity).HasColumnName("previous_quantity");
         builder.Property(movement => movement.Quantity).HasColumnName("quantity");
         builder.Property(movement => movement.RecordedAt).HasColumnName("recorded_at");
+        builder.HasIndex(movement => new { movement.OwnerId, movement.RecordedAt, movement.Id });
         builder.HasOne<CatalogEntry>().WithMany().HasForeignKey(movement => movement.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }

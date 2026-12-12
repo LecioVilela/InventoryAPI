@@ -38,7 +38,7 @@ INVENTORY_POSTGRES_TESTS=1 dotnet test InventoryAPI.slnx --no-build --no-restore
   --logger 'trx;LogFilePrefix=readiness' --results-directory artifacts/test-results
 ```
 
-Os dois comandos EF consultam o histórico e não aplicam migrations. Confirme `CreateUsers` e `CreateCategories` sem pendências nos dois bancos. Os testes relacionais escrevem somente dados sintéticos em `inventory_test`. A aceitação da suíte exige 12 unitários e 43 integrações aprovados, com zero falhas e zero ignorados.
+Os dois comandos EF consultam o histórico e não aplicam migrations. Confirme que todas as migrations revisadas foram aplicadas nos dois bancos após a inicialização local e a execução da suíte PostgreSQL. Os testes relacionais escrevem somente dados sintéticos em `inventory_test`. A aceitação da suíte exige todos os testes unitários e de integração aprovados, com zero falhas e zero ignorados.
 
 Para testar o artefato Release com as credenciais existentes de Development:
 

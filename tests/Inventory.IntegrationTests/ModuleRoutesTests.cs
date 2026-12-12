@@ -14,6 +14,7 @@ public sealed class ModuleRoutesTests
     [TestCase("api/stock")]
     [TestCase("api/stock/summary")]
     [TestCase("api/stock/recent-movements")]
+    [TestCase("api/stock/movements")]
     [TestCase("api/stock/{id:guid}/movements")]
     [TestCase("api/suppliers")]
     [TestCase("api/suppliers/summary")]

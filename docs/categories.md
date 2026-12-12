@@ -66,24 +66,7 @@ ConnectionStrings__InventoryMigrations= dotnet ef migrations script CreateUsers 
   --output artifacts/CreateCategories.sql
 ```
 
-Aplique e verifique primeiro em `inventory_test`, usando a configuração de migrations de teste já existente:
-
-```sh
-dotnet ef database update 20261207193704_CreateCategories --no-build \
-  --project src/Inventory.Infrastructure --startup-project src/Inventory.API -- --inventory-test
-dotnet ef migrations list --no-build --project src/Inventory.Infrastructure \
-  --startup-project src/Inventory.API -- --inventory-test
-INVENTORY_POSTGRES_TESTS=1 dotnet test InventoryAPI.slnx --no-build --no-restore
-```
-
-Os testes criam usuários e categorias sintéticos no banco isolado. A proteção do factory e dos papéis impede que esse fluxo de teste use `inventory_dev`.
-
-Somente após aprovação explícita, aplique em `inventory_dev`, usando `inventory_migrator`:
-
-```sh
-dotnet ef database update 20261207193704_CreateCategories --no-build \
-  --project src/Inventory.Infrastructure --startup-project src/Inventory.API
-```
+Na raiz do repositório, execute `./scripts/test-postgres.sh`. A suíte aplica as migrations revisadas em `inventory_test` antes de criar dados sintéticos. Depois, `dotnet run --project src/Inventory.API --launch-profile InventoryAPI` atualiza `inventory_dev` com o papel de migrations antes de aceitar requisições. Consulte a [configuração do PostgreSQL](postgresql.md) para verificar as credenciais e o histórico. Evite usar a migration histórica desta seção como destino em um banco mais recente.
 
 ## Swagger, Scalar e InventoryMobile
 

@@ -17,6 +17,8 @@ internal sealed class CatalogEntryConfiguration : IEntityTypeConfiguration<Catal
             table.HasCheckConstraint("ck_catalog_entries_kind",
                 "kind = 1 OR (kind = 2 AND category_id IS NULL AND presentation IS NULL AND quantity = 0)");
             table.HasCheckConstraint("ck_catalog_entries_quantity", "quantity >= 0");
+            table.HasCheckConstraint("ck_catalog_entries_product_details",
+                "(minimum_quantity IS NULL OR minimum_quantity >= 0) AND (kind = 1 OR (minimum_quantity IS NULL AND supplier_id IS NULL))");
         });
         builder.HasKey(entry => entry.Id);
         builder.Property(entry => entry.Id).HasColumnName("id").ValueGeneratedNever();
@@ -28,11 +30,18 @@ internal sealed class CatalogEntryConfiguration : IEntityTypeConfiguration<Catal
         builder.Property(entry => entry.Presentation).HasColumnName("presentation").HasMaxLength(CatalogEntry.MaxTextLength);
         builder.Property(entry => entry.CategoryId).HasColumnName("category_id");
         builder.Property(entry => entry.Quantity).HasColumnName("quantity");
+        builder.Property(entry => entry.MinimumQuantity).HasColumnName("minimum_quantity");
+        builder.Property(entry => entry.SupplierId).HasColumnName("supplier_id");
         builder.Property(entry => entry.IsActive).HasColumnName("is_active");
         builder.Property(entry => entry.Version).HasColumnName("version").IsConcurrencyToken();
         builder.HasIndex(entry => new { entry.OwnerId, entry.Kind, entry.NormalizedName })
             .IsUnique().HasDatabaseName(UniqueName);
         builder.HasOne<Category>().WithMany().HasForeignKey(entry => entry.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasAlternateKey(entry => new { entry.OwnerId, entry.Id });
+        builder.HasOne<CatalogEntry>().WithMany()
+            .HasForeignKey(nameof(CatalogEntry.OwnerId), nameof(CatalogEntry.SupplierId))
+            .HasPrincipalKey(nameof(CatalogEntry.OwnerId), nameof(CatalogEntry.Id))
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<InventoryUser>().WithMany().HasForeignKey(entry => entry.OwnerId).OnDelete(DeleteBehavior.Restrict);
     }
 }

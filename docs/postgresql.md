@@ -1,6 +1,6 @@
 # PostgreSQL local
 
-Use PostgreSQL 18 em loopback e o SDK .NET 10. No macOS, reutilize o cluster do Homebrew. No Windows, reutilize a instalação local e aplique as mesmas restrições TCP e de papéis com as ferramentas da instalação. O modelo está vazio nesta etapa. O contexto já usa Npgsql e os schemas atribuídos, e a API depende de conexão com o banco apenas para a prontidão.
+Use PostgreSQL 18 em loopback e o SDK .NET 10. No macOS, reutilize o cluster do Homebrew. No Windows, reutilize a instalação local e aplique as mesmas restrições TCP e de papéis com as ferramentas da instalação. O perfil local verifica o histórico do EF Core antes de aceitar requisições.
 
 ## Inspeção e execução temporária no macOS
 
@@ -63,7 +63,7 @@ dotnet user-secrets set --project src/Inventory.API ConnectionStrings:InventoryT
   'Host=127.0.0.1;Database=inventory_test;Username=inventory_test_migrator;Passfile=/absolute/path/to/inventory.pgpass'
 ```
 
-Em Development, a API lê `ConnectionStrings:Inventory`. A ferramenta EF lê apenas `ConnectionStrings:InventoryMigrations`. As variáveis `ConnectionStrings__Inventory` e `ConnectionStrings__InventoryMigrations` permitem que um provedor seguro entregue essas configurações a cada processo. O contexto tem escopo de requisição, timeout de conexão de 5 segundos e timeout de comando de 15 segundos. O registro de parâmetros e detalhes sensíveis fica desabilitado.
+O perfil local usa `ConnectionStrings:InventoryMigrations` durante a inicialização e `ConnectionStrings:Inventory` nas requisições. As variáveis `ConnectionStrings__Inventory` e `ConnectionStrings__InventoryMigrations` permitem que um provedor seguro entregue essas configurações a cada processo. O contexto tem escopo de requisição, timeout de conexão de 5 segundos e timeout de comando de 15 segundos. O registro de parâmetros e detalhes sensíveis fica desabilitado.
 
 ## Fluxo de migrations
 
@@ -75,12 +75,25 @@ dotnet ef migrations list --no-connect --project src/Inventory.Infrastructure --
 dotnet ef migrations has-pending-model-changes --project src/Inventory.Infrastructure --startup-project src/Inventory.API
 ```
 
-O contexto aceita operações de design-time offline. A lista começa vazia e a verificação de alterações deve ser interpretada considerando a ausência de um snapshot inicial. Quando existir uma mudança de modelo aprovada, crie a migration, revise o script e então aplique usando a credencial de migrations.
+O perfil InventoryAPI ativa `Inventory:ApplyLocalMigrations` em Development. Tanto o F5 quanto `dotnet run` em `src/Inventory.API` verificam as migrations antes de abrir as portas. Configure as duas conexões de desenvolvimento em `127.0.0.1:5432`. O processo usa o papel de migração em um contexto separado. O serviço publicado e os ambientes de produção ficam fora desse fluxo.
+
+Para uma mudança de modelo, gere a migration durante o desenvolvimento, revise o SQL e o snapshot e inclua o ID aditivo revisado em `LocalMigrations.Reviewed`. Preserve as migrations já aplicadas. Operações destrutivas exigem aprovação específica. Valide primeiro com `./scripts/test-postgres.sh`.
 
 ```sh
 dotnet ef migrations add NomeDaMudanca --output-dir Persistence/Migrations --project src/Inventory.Infrastructure --startup-project src/Inventory.API
 dotnet ef migrations script --idempotent --project src/Inventory.Infrastructure --startup-project src/Inventory.API
-dotnet ef database update --project src/Inventory.Infrastructure --startup-project src/Inventory.API
+```
+
+Após a revisão e o registro do ID, execute a suíte e, se ela passar, inicie a API. Para aplicar migrations já revisadas, comece aqui.
+
+```sh
+./scripts/test-postgres.sh && \
+dotnet run --project src/Inventory.API --launch-profile InventoryAPI
+```
+
+Em outro terminal, consulte o estado das migrations.
+
+```sh
 dotnet ef migrations list --project src/Inventory.Infrastructure --startup-project src/Inventory.API
 ```
 
@@ -91,7 +104,7 @@ Após a primeira migration, consulte o histórico como migrator:
   -c 'SELECT "MigrationId", "ProductVersion" FROM inventory_migrations."__EFMigrationsHistory" ORDER BY "MigrationId";'
 ```
 
-A API não aplica migrations na inicialização.
+Se a inicialização parar, confira as credenciais, o histórico, a branch e os IDs revisados. Corrija a divergência antes de reiniciar. Se uma coluna faltar apesar do histórico atualizado, verifique o banco e o schema efetivos antes de preparar uma migration corretiva.
 
 ## Verificação e diagnóstico
 
@@ -102,7 +115,7 @@ dotnet test InventoryAPI.slnx --no-build --no-restore
 ./scripts/test-postgres.sh
 ```
 
-O script usa `pg_isready` para verificar `127.0.0.1:5432` e executa apenas os testes da categoria `PostgreSQL`. A sessão que o executa precisa ter acesso à rede local. Os casos usam o banco `inventory_test` e os papéis dedicados de teste.
+O script usa `pg_isready` para verificar `127.0.0.1:5432` e executa apenas os testes da categoria `PostgreSQL`. A sessão que o executa precisa ter acesso à rede local. Com `INVENTORY_POSTGRES_TESTS=1`, o NUnit aplica as migrations uma vez antes da suíte em `inventory_test`. Configure `InventoryTest` e `InventoryTestMigrations` na mesma instância local. A execução comum de `dotnet test` dispensa essa etapa.
 
 No PowerShell, execute o comando equivalente na raiz do repositório:
 

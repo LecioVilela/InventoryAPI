@@ -24,7 +24,7 @@ O perfil do código-fonte define diretamente os endpoints Kestrel e mantém as d
 
 As duas APIs usam `ConnectionStrings:Inventory` com `inventory_dev` e `inventory_app` nessas configurações. O perfil interativo exige o destino `127.0.0.1:5432` e recusa a conexão de runtime de `inventory_test`, reservado à suíte. Logs, processos e portas são separados, mas dados, permissões de runtime e chave JWT são compartilhados. Escritas de uma instância aparecem na outra e tokens válidos para a configuração comum podem ser aceitos por ambas. O rate limit da API é por processo. Use dados sintéticos aprovados para ensaios de concorrência e autenticação.
 
-Execute as duas versões juntas apenas quando ambas forem compatíveis com o schema aplicado e com o formato de dados que cada uma lê e escreve. Antes de uma mudança de schema, revise a migration e coordene o rollout. Use mudanças aditivas que ambas as versões suportem ou programe uma janela para parar as duas instâncias antes da alteração incompatível. A troca da release do executável não reverte schema nem dados. As migrations continuam manuais, com o papel dedicado.
+Execute as duas versões juntas apenas quando ambas forem compatíveis com o schema aplicado e com o formato de dados que cada uma lê e escreve. Antes de uma mudança de schema, revise a migration e coordene o rollout. Use mudanças aditivas que ambas as versões suportem ou programe uma janela para parar as duas instâncias antes da alteração incompatível. A troca da release do executável não reverte schema nem dados. O serviço publicado não aplica migrations. O perfil local `InventoryAPI` aplica as migrations revisadas com o papel dedicado antes de iniciar.
 
 ## Pré-requisitos e implantação
 

@@ -11,6 +11,277 @@ namespace Inventory.IntegrationTests;
 public sealed class StockFlowTests
 {
     [Test]
+    public async Task LowStockIncludesAvailablePositiveBalancesAtOrBelowMinimum()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        foreach (var (name, quantity, minimum) in new[]
+                 { ("Below", 3, 5), ("At", 5, 5), ("Above", 6, 5), ("Zero", 0, 5) })
+        {
+            using var created = await owner.PostAsJsonAsync("/api/products", new { name, minimumQuantity = minimum });
+            Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            var item = await created.Content.ReadFromJsonAsync<JsonElement>();
+            if (quantity > 0)
+            {
+                using var add = await MoveAsync(owner, item.GetProperty("id").GetGuid(), item, "Add", quantity);
+                Assert.That(add.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            }
+        }
+        using var blockedResponse = await owner.PostAsJsonAsync("/api/products", new { name = "Blocked", minimumQuantity = 5 });
+        var blockedProduct = await blockedResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var blockedId = blockedProduct.GetProperty("id").GetGuid();
+        using var addBlocked = await MoveAsync(owner, blockedId, blockedProduct, "Add", 1);
+        Assert.That(addBlocked.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        using var currentBlocked = await owner.GetAsync($"/api/products/{blockedId}");
+        using var block = new HttpRequestMessage(HttpMethod.Patch, $"/api/products/{blockedId}/status")
+        {
+            Content = JsonContent.Create(new { isActive = false })
+        };
+        block.Headers.IfMatch.Add(currentBlocked.Headers.ETag!);
+        using var blocked = await owner.SendAsync(block);
+        Assert.That(blocked.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var categoryResponse = await owner.PostAsJsonAsync("/api/categories", new { name = "Inactive category" });
+        var category = await categoryResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var categoryId = category.GetProperty("id").GetGuid();
+        using var categoryProduct = await owner.PostAsJsonAsync("/api/products",
+            new { name = "Category blocked", categoryId, minimumQuantity = 5 });
+        var categoryItem = await categoryProduct.Content.ReadFromJsonAsync<JsonElement>();
+        using var addCategory = await MoveAsync(owner, categoryItem.GetProperty("id").GetGuid(), categoryItem, "Add", 1);
+        Assert.That(addCategory.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        using var deactivate = new HttpRequestMessage(HttpMethod.Patch, $"/api/categories/{categoryId}/status")
+        {
+            Content = JsonContent.Create(new { isActive = false })
+        };
+        deactivate.Headers.IfMatch.Add(categoryResponse.Headers.ETag!);
+        using var categoryBlocked = await owner.SendAsync(deactivate);
+        Assert.That(categoryBlocked.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var unconfiguredResponse = await owner.PostAsJsonAsync("/api/products", new { name = "Unconfigured" });
+        var unconfigured = await unconfiguredResponse.Content.ReadFromJsonAsync<JsonElement>();
+        using var addUnconfigured = await MoveAsync(owner, unconfigured.GetProperty("id").GetGuid(), unconfigured, "Add", 1);
+        Assert.That(addUnconfigured.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        var low = await owner.GetFromJsonAsync<JsonElement>("/api/stock?lowStock=true");
+        Assert.That(low.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()),
+            Is.EqualTo(new[] { "At", "Below" }));
+        var summary = await owner.GetFromJsonAsync<JsonElement>("/api/stock/summary");
+        Assert.That(summary.GetProperty("lowStockCount").GetInt32(), Is.EqualTo(2));
+        Assert.That(summary.GetProperty("outOfStockCount").GetInt32(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task SupplierMustBeActiveAndOwnedUnlessAlreadyAssigned()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        using var other = await CreateOwnerAsync(app);
+        using var supplierResponse = await owner.PostAsJsonAsync("/api/suppliers", new { name = "Supplier" });
+        var supplier = await supplierResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var supplierId = supplier.GetProperty("id").GetGuid();
+        using var foreign = await other.PostAsJsonAsync("/api/products", new { name = "Foreign", supplierId });
+        Assert.That(foreign.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var negative = await owner.PostAsJsonAsync("/api/products", new { name = "Invalid", minimumQuantity = -1 });
+        Assert.That(negative.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var created = await owner.PostAsJsonAsync("/api/products", new { name = "Product", supplierId });
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var product = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var id = product.GetProperty("id").GetGuid();
+        using var deactivate = new HttpRequestMessage(HttpMethod.Patch, $"/api/suppliers/{supplierId}/status")
+        {
+            Content = JsonContent.Create(new { isActive = false })
+        };
+        deactivate.Headers.IfMatch.Add(supplierResponse.Headers.ETag!);
+        using var disabled = await owner.SendAsync(deactivate);
+        Assert.That(disabled.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var newLink = await owner.PostAsJsonAsync("/api/products", new { name = "New", supplierId });
+        Assert.That(newLink.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var edit = new HttpRequestMessage(HttpMethod.Put, $"/api/products/{id}")
+        {
+            Content = JsonContent.Create(new { name = "Renamed", supplierId })
+        };
+        edit.Headers.IfMatch.Add(created.Headers.ETag!);
+        using var saved = await owner.SendAsync(edit);
+        Assert.That(saved.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        product = await saved.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(product.GetProperty("supplierId").GetGuid(), Is.EqualTo(supplierId));
+    }
+
+    [Test]
+    public async Task ProductMinimumAndSupplierSurviveOldClientUpdatesAndCanBeCleared()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        using var supplierResponse = await owner.PostAsJsonAsync("/api/suppliers", new { name = "Supplier" });
+        var supplier = await supplierResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var supplierId = supplier.GetProperty("id").GetGuid();
+        using var created = await owner.PostAsJsonAsync("/api/products",
+            new { name = "Product", minimumQuantity = 4, supplierId });
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var product = await created.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(product.TryGetProperty("minimumQuantity", out var minimum), Is.True);
+        Assert.That(minimum.GetInt32(), Is.EqualTo(4));
+        Assert.That(product.GetProperty("supplierId").GetGuid(), Is.EqualTo(supplierId));
+        var id = product.GetProperty("id").GetGuid();
+
+        using var oldClientUpdate = new HttpRequestMessage(HttpMethod.Put, $"/api/products/{id}")
+        {
+            Content = JsonContent.Create(new { name = "Renamed", presentation = (string?)null, categoryId = (Guid?)null })
+        };
+        oldClientUpdate.Headers.IfMatch.Add(created.Headers.ETag!);
+        using var updated = await owner.SendAsync(oldClientUpdate);
+        Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        product = await updated.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(product.GetProperty("minimumQuantity").GetInt32(), Is.EqualTo(4));
+        Assert.That(product.GetProperty("supplierId").GetGuid(), Is.EqualTo(supplierId));
+
+        using var clear = new HttpRequestMessage(HttpMethod.Put, $"/api/products/{id}")
+        {
+            Content = JsonContent.Create(new { name = "Renamed", minimumQuantity = (int?)null, supplierId = (Guid?)null })
+        };
+        clear.Headers.IfMatch.Add(updated.Headers.ETag!);
+        using var cleared = await owner.SendAsync(clear);
+        Assert.That(cleared.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        product = await cleared.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(product.GetProperty("minimumQuantity").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(product.GetProperty("supplierId").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
+    public async Task MovementHistoryIncludesAdjustmentsAndIsPrivate()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        using var otherOwner = await CreateOwnerAsync(app);
+        using var created = await owner.PostAsJsonAsync("/api/products", new { name = "History product" });
+        var product = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var id = product.GetProperty("id").GetGuid();
+        using var add = await MoveAsync(owner, id, product, "Add", 5);
+        Assert.That(add.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        product = await owner.GetFromJsonAsync<JsonElement>($"/api/products/{id}");
+        using var adjust = await MoveAsync(owner, id, product, "Adjust", 2);
+        Assert.That(adjust.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        using var response = await owner.GetAsync("/api/stock/movements");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var history = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var rows = history.GetProperty("items").EnumerateArray().ToArray();
+        Assert.That(rows, Has.Length.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows[0].GetProperty("operation").GetString(), Is.EqualTo("Adjust"));
+            Assert.That(rows[0].GetProperty("previousQuantity").GetInt32(), Is.EqualTo(5));
+            Assert.That(rows[0].GetProperty("quantity").GetInt32(), Is.EqualTo(2));
+            Assert.That(rows[0].GetProperty("productName").GetString(), Is.EqualTo("History product"));
+            Assert.That(rows[1].GetProperty("operation").GetString(), Is.EqualTo("Add"));
+        });
+        var foreign = await otherOwner.GetFromJsonAsync<JsonElement>("/api/stock/movements");
+        Assert.That(foreign.GetProperty("items").GetArrayLength(), Is.Zero);
+        using var invalidCursor = await owner.GetAsync($"/api/stock/movements?beforeId={Guid.NewGuid():D}");
+        Assert.That(invalidCursor.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task MovementHistoryPagesWithoutDuplicates()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        using var created = await owner.PostAsJsonAsync("/api/products", new { name = "History pagination" });
+        var product = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var id = product.GetProperty("id").GetGuid();
+        for (var index = 0; index < 21; index++)
+        {
+            using var move = await MoveAsync(owner, id, product, "Add", 1);
+            Assert.That(move.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            product = await owner.GetFromJsonAsync<JsonElement>($"/api/products/{id}");
+        }
+
+        using var other = await owner.PostAsJsonAsync("/api/products", new { name = "Other product" });
+        var otherProduct = await other.Content.ReadFromJsonAsync<JsonElement>();
+        using var added = await MoveAsync(owner, otherProduct.GetProperty("id").GetGuid(), otherProduct, "Add", 3);
+        Assert.That(added.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        var url = $"/api/stock/movements?productId={id:D}";
+        using var otherOwner = await CreateOwnerAsync(app);
+        var foreign = await otherOwner.GetFromJsonAsync<JsonElement>(url);
+        Assert.That(foreign.GetProperty("items").GetArrayLength(), Is.Zero);
+        var first = await owner.GetFromJsonAsync<JsonElement>(url);
+        Assert.That(first.GetProperty("items").EnumerateArray().All(row => row.GetProperty("productId").GetGuid() == id), Is.True);
+        Assert.That(first.GetProperty("items").GetArrayLength(), Is.EqualTo(20));
+        Assert.That(first.TryGetProperty("nextRecordedAt", out var nextRecordedAt), Is.True);
+        var before = Uri.EscapeDataString(nextRecordedAt.GetString()!);
+        var beforeId = first.GetProperty("nextId").GetGuid();
+        var second = await owner.GetFromJsonAsync<JsonElement>($"{url}&before={before}&beforeId={beforeId:D}");
+        Assert.That(second.GetProperty("items").GetArrayLength(), Is.EqualTo(1));
+        var firstIds = first.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).ToHashSet();
+        Assert.That(firstIds, Does.Not.Contain(second.GetProperty("items")[0].GetProperty("id").GetGuid()));
+        Assert.That(second.GetProperty("nextId").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
+    public async Task ProductSearchMatchesLiteralSubstringWithinOwnersProducts()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        using var otherOwner = await CreateOwnerAsync(app);
+        foreach (var name in new[] { "Adhesive Tape", "Gauze", "Tape 100%" })
+        {
+            using var created = await owner.PostAsJsonAsync("/api/products", new { name });
+            Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+        using var foreign = await otherOwner.PostAsJsonAsync("/api/products", new { name = "Adhesive foreign" });
+        Assert.That(foreign.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        var matches = await owner.GetFromJsonAsync<JsonElement>("/api/products?search=hes");
+        Assert.That(matches.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()),
+            Is.EqualTo(new[] { "Adhesive Tape" }));
+        var percent = await owner.GetFromJsonAsync<JsonElement>("/api/products?search=%25");
+        Assert.That(percent.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()),
+            Is.EqualTo(new[] { "Tape 100%" }));
+    }
+
+    [Test]
+    public async Task AdjustWithoutAmountDoesNotResetStock()
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        using var created = await owner.PostAsJsonAsync("/api/products", new { name = "Test product" });
+        var product = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var id = product.GetProperty("id").GetGuid();
+        using var add = await MoveAsync(owner, id, product, "Add", 5);
+        Assert.That(add.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        product = await owner.GetFromJsonAsync<JsonElement>($"/api/products/{id}");
+
+        using var missing = await owner.PostAsJsonAsync($"/api/stock/{id}/movements",
+            new { operationId = Guid.NewGuid(), version = product.GetProperty("version").GetGuid(), operation = "Adjust" });
+
+        Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var nullAmount = await owner.PostAsJsonAsync($"/api/stock/{id}/movements",
+            new { operationId = Guid.NewGuid(), version = product.GetProperty("version").GetGuid(), operation = "Adjust", amount = (int?)null });
+        Assert.That(nullAmount.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        var unchanged = await owner.GetFromJsonAsync<JsonElement>($"/api/products/{id}");
+        Assert.That(unchanged.GetProperty("quantity").GetInt32(), Is.EqualTo(5));
+
+        using var explicitZero = await MoveAsync(owner, id, unchanged, "Adjust", 0);
+        Assert.That(explicitZero.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var adjusted = await owner.GetFromJsonAsync<JsonElement>($"/api/products/{id}");
+        Assert.That(adjusted.GetProperty("quantity").GetInt32(), Is.Zero);
+    }
+
+    [Test]
     public async Task ProductAndSupplierArePrivateAndStockMovementCanBeRetriedWithoutAddingUnitsTwice()
     {
         using var factory = new InventoryApiFactory();

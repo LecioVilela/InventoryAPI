@@ -12,6 +12,8 @@ dotnet restore InventoryAPI.slnx
 dotnet run --project src/Inventory.API --launch-profile InventoryAPI
 ```
 
+Configure as [conexões locais do PostgreSQL](docs/postgresql.md) antes da primeira execução. O perfil InventoryAPI aplica as migrations revisadas em `inventory_dev` ao iniciar pelo terminal ou F5.
+
 Configure a chave JWT uma vez conforme o [guia de autenticação](docs/authentication.md) antes de iniciar a API. Se a primeira verificação falhar por falta de certificado, execute `dotnet dev-certs https --trust` na sessão gráfica e aceite o diálogo do macOS. Em outro terminal, abra a documentação interativa com `open https://localhost:7081/swagger`.
 
 ## Endereços padrão

@@ -41,6 +41,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("kind");
 
+                    b.Property<int?>("MinimumQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("minimum_quantity");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -67,6 +71,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
 
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
                     b.Property<Guid>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid")
@@ -76,6 +84,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CategoryId");
 
+                    b.HasIndex("OwnerId", "SupplierId");
+
                     b.HasIndex("OwnerId", "Kind", "NormalizedName")
                         .IsUnique()
                         .HasDatabaseName("ux_catalog_owner_kind_name");
@@ -83,6 +93,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("catalog_entries", "inventory", t =>
                         {
                             t.HasCheckConstraint("ck_catalog_entries_kind", "kind = 1 OR (kind = 2 AND category_id IS NULL AND presentation IS NULL AND quantity = 0)");
+
+                            t.HasCheckConstraint("ck_catalog_entries_product_details", "(minimum_quantity IS NULL OR minimum_quantity >= 0) AND (kind = 1 OR (minimum_quantity IS NULL AND supplier_id IS NULL))");
 
                             t.HasCheckConstraint("ck_catalog_entries_quantity", "quantity >= 0");
                         });
@@ -126,6 +138,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasName("pk_stock_movements");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("OwnerId", "RecordedAt", "Id");
 
                     b.ToTable("stock_movements", "inventory", t =>
                         {
@@ -221,6 +235,12 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Inventory.Domain.Catalog.CatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "SupplierId")
+                        .HasPrincipalKey("OwnerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Inventory.Domain.Catalog.StockMovement", b =>

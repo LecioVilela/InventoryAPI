@@ -36,6 +36,26 @@ public static class InventoryPersistence
         return new InventoryDbContext(options.Options);
     }
 
+    internal static void ValidateLocalConnections(string database, string? runtime, string? migrator)
+    {
+        var app = Normalize(runtime, migration: false);
+        var admin = Normalize(migrator, migration: true, requiredDatabase: database);
+        if (app is null || admin is null)
+        {
+            throw new InvalidOperationException($"Configure both runtime and migration connections for {database}. See docs/postgresql.md.");
+        }
+
+        var target = new NpgsqlConnectionStringBuilder(app);
+        var migrationTarget = new NpgsqlConnectionStringBuilder(admin);
+        var local = database == "inventory_dev"
+            ? target.Host == "127.0.0.1" && target.Port == 5432
+            : target.Host is "127.0.0.1" or "::1" or "localhost";
+        if (!local || target.Database != database || target.Host != migrationTarget.Host || target.Port != migrationTarget.Port)
+        {
+            throw new InvalidOperationException($"Both connections must target the same local {database} instance.");
+        }
+    }
+
     private static void Configure(DbContextOptionsBuilder options, string? connectionString)
     {
         options.UseNpgsql(connectionString, postgres =>

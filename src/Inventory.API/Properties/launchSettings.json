@@ -12,6 +12,7 @@
         "Kestrel__Endpoints__Http__Url": "http://localhost:5081",
         "Kestrel__Endpoints__Https__Url": "https://localhost:7081",
         "LocalHttpsRedirection": "true",
+        "Inventory__ApplyLocalMigrations": "true",
         "Inventory__RequiredRuntimeDatabase": "inventory_dev"
       }
     }
