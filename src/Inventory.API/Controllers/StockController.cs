@@ -19,12 +19,15 @@ public sealed class StockController(CatalogStore catalog, StockStore stock) : Co
     [HttpGet]
     public async Task<ActionResult<CatalogPage>> List(CancellationToken token,
         [FromQuery, Range(1, CatalogStore.MaxPage)] int page = 1, [FromQuery] bool? isActive = null,
-        [FromQuery] bool outOfStock = false, [FromQuery] bool lowStock = false) =>
-        Ok(await catalog.ListAsync(OwnerId, CatalogKind.Product, isActive, page, token, outOfStock, lowStock: lowStock));
+        [FromQuery] bool outOfStock = false, [FromQuery] bool lowStock = false,
+        [FromQuery] bool includeUnavailableInLowStock = false) =>
+        Ok(await catalog.ListAsync(OwnerId, CatalogKind.Product, isActive, page, token, outOfStock,
+            lowStock: lowStock, includeUnavailableInLowStock: includeUnavailableInLowStock));
 
     [HttpGet("summary")]
-    public async Task<ActionResult<CatalogSummary>> Summary(CancellationToken token) =>
-        Ok(await catalog.SummarizeAsync(OwnerId, CatalogKind.Product, token));
+    public async Task<ActionResult<CatalogSummary>> Summary(CancellationToken token,
+        [FromQuery] bool includeUnavailableInLowStock = false) =>
+        Ok(await catalog.SummarizeAsync(OwnerId, CatalogKind.Product, token, includeUnavailableInLowStock));
 
     [HttpGet("recent-movements")]
     public async Task<ActionResult<IReadOnlyList<RecentStockMovement>>> RecentMovements(CancellationToken token) =>

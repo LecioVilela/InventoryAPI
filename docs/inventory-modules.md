@@ -34,7 +34,7 @@ For product history, include the same optional `productId` on every page. For hi
 
 Products and Stock report `isActive: true` when the product has a positive balance, has no manual block and has no inactive category. A new or depleted product with zero units is inactive. The product status write controls the manual block, exposed as `isManuallyBlocked`. An inactive category is reported separately as `isBlockedByCategory` and prevents outgoing stock, including downward adjustments. Stock entries can still increase the physical balance. Reactivating the category restores availability when the product has a positive balance and its manual block is clear.
 
-Stock filters and counts use effective availability. `outOfStockCount` counts all zero-balance products. `lowStockCount` excludes zero balances, manually blocked products and products blocked by inactive categories. Filters are intersected when supplied together. Supplier status is independent of product quantity and category status.
+By default, stock filters and counts use effective availability. `outOfStockCount` counts all zero-balance products. `lowStockCount` excludes zero balances, manually blocked products and products blocked by inactive categories. On both `/api/stock?lowStock=true` and `/api/stock/summary`, add `includeUnavailableInLowStock=true` to include manually blocked products and inactive categories in low-stock alerts. Only positive balances at or below a configured minimum qualify. This option preserves availability counts and all restrictions on withdrawals. Filters are intersected when supplied together. Supplier status is independent of product quantity and category status.
 
 ## Local database setup
 

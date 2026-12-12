@@ -69,6 +69,15 @@ public sealed class StockFlowTests
         var summary = await owner.GetFromJsonAsync<JsonElement>("/api/stock/summary");
         Assert.That(summary.GetProperty("lowStockCount").GetInt32(), Is.EqualTo(2));
         Assert.That(summary.GetProperty("outOfStockCount").GetInt32(), Is.EqualTo(1));
+
+        var physical = await owner.GetFromJsonAsync<JsonElement>(
+            "/api/stock?lowStock=true&includeUnavailableInLowStock=true");
+        Assert.That(physical.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()),
+            Is.EqualTo(new[] { "At", "Below", "Blocked", "Category blocked" }));
+        var counts = await owner.GetFromJsonAsync<JsonElement>("/api/stock/summary?includeUnavailableInLowStock=true");
+        Assert.That(counts.GetProperty("lowStockCount").GetInt32(), Is.EqualTo(4));
+        Assert.That(counts.GetProperty("outOfStockCount").GetInt32(), Is.EqualTo(1));
+        Assert.That(counts.GetProperty("activeCount").GetInt32(), Is.EqualTo(summary.GetProperty("activeCount").GetInt32()));
     }
 
     [Test]

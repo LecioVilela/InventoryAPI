@@ -11,7 +11,7 @@ public sealed class CatalogStore(InventoryDbContext database)
     public const int MaxPage = 10_000;
 
     public async Task<CatalogPage> ListAsync(Guid ownerId, CatalogKind kind, bool? isActive, int page, CancellationToken token,
-        bool outOfStock = false, string? search = null, bool lowStock = false)
+        bool outOfStock = false, string? search = null, bool lowStock = false, bool includeUnavailableInLowStock = false)
     {
         var query = ReadEntries(Entries(ownerId, kind));
         if (kind == CatalogKind.Product && !string.IsNullOrWhiteSpace(search))
@@ -25,8 +25,7 @@ public sealed class CatalogStore(InventoryDbContext database)
         }
         if (kind == CatalogKind.Product && lowStock)
         {
-            query = query.Where(row => row.IsActive && row.Entry.Quantity > 0
-                && row.Entry.MinimumQuantity != null && row.Entry.Quantity <= row.Entry.MinimumQuantity);
+            query = query.Where(row => row.IsLowStock && (includeUnavailableInLowStock || row.IsActive));
         }
 
         if (isActive is bool active)
@@ -39,14 +38,14 @@ public sealed class CatalogStore(InventoryDbContext database)
         return new(items.Take(PageSize).ToArray(), page, page < MaxPage && items.Count > PageSize);
     }
 
-    public async Task<CatalogSummary> SummarizeAsync(Guid ownerId, CatalogKind kind, CancellationToken token)
+    public async Task<CatalogSummary> SummarizeAsync(Guid ownerId, CatalogKind kind, CancellationToken token,
+        bool includeUnavailableInLowStock = false)
     {
         var counts = await ReadEntries(Entries(ownerId, kind)).GroupBy(row => new
             {
                 Available = row.IsActive,
                 OutOfStock = kind == CatalogKind.Product && row.Entry.Quantity == 0,
-                LowStock = kind == CatalogKind.Product && row.IsActive && row.Entry.Quantity > 0
-                    && row.Entry.MinimumQuantity != null && row.Entry.Quantity <= row.Entry.MinimumQuantity
+                LowStock = kind == CatalogKind.Product && row.IsLowStock && (includeUnavailableInLowStock || row.IsActive)
             })
             .Select(group => new { group.Key.Available, group.Key.OutOfStock, group.Key.LowStock, Count = group.Count() })
             .ToListAsync(token);
@@ -142,6 +141,7 @@ public sealed class CatalogStore(InventoryDbContext database)
             Entry = entry,
             CategoryName = category == null ? null : category.Name,
             SupplierName = supplier == null ? null : supplier.Name,
+            IsLowStock = entry.Quantity > 0 && entry.MinimumQuantity != null && entry.Quantity <= entry.MinimumQuantity,
             IsActive = entry.IsActive && (entry.Kind != CatalogKind.Product
                 || (entry.Quantity > 0 && (category == null || category.IsActive))),
             IsBlockedByCategory = entry.Kind == CatalogKind.Product && category != null && !category.IsActive
@@ -213,6 +213,7 @@ public sealed class CatalogStore(InventoryDbContext database)
         public string? CategoryName { get; init; }
         public string? SupplierName { get; init; }
         public bool IsActive { get; init; }
+        public bool IsLowStock { get; init; }
         public bool IsBlockedByCategory { get; init; }
     }
 }
