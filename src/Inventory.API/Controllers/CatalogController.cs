@@ -13,7 +13,7 @@ namespace Inventory.API.Controllers;
 [Authorize]
 public abstract class CatalogController(CatalogStore store, CatalogKind kind) : ControllerBase
 {
-    private Guid OwnerId => Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
+    private Guid OwnerId => HttpContext?.Items["WorkspaceOwner"] is Guid owner ? owner : Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
 
     [HttpGet]
     public async Task<ActionResult<CatalogPage>> List(CancellationToken token,
@@ -22,7 +22,7 @@ public abstract class CatalogController(CatalogStore store, CatalogKind kind) : 
     {
         if (search?.Contains('\0') == true)
         {
-            ModelState.AddModelError("search", "Enter a valid product name.");
+            ModelState.AddModelError("search", "Enter a valid catalog name.");
             return ValidationProblem();
         }
 
@@ -30,8 +30,17 @@ public abstract class CatalogController(CatalogStore store, CatalogKind kind) : 
     }
 
     [HttpGet("summary")]
-    public async Task<ActionResult<CatalogSummary>> Summary(CancellationToken token) =>
-        Ok(await store.SummarizeAsync(OwnerId, kind, token));
+    public async Task<ActionResult<CatalogSummary>> Summary(CancellationToken token,
+        [FromQuery, StringLength(CatalogEntry.MaxTextLength)] string? search = null)
+    {
+        if (search?.Contains('\0') == true)
+        {
+            ModelState.AddModelError("search", "Enter a valid catalog name.");
+            return ValidationProblem();
+        }
+
+        return Ok(await store.SummarizeAsync(OwnerId, kind, token, search: search));
+    }
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CatalogItem>> Get(Guid id, CancellationToken token) =>

@@ -32,11 +32,11 @@ public sealed class StockStore(InventoryDbContext database)
             .Select(row => new
             {
                 row.Movement.Id, row.Movement.ProductId, row.ProductName, row.Movement.Operation,
-                row.Movement.Amount, row.Movement.PreviousQuantity, row.Movement.Quantity, row.Movement.RecordedAt
+                row.Movement.Amount, row.Movement.PreviousQuantity, row.Movement.Quantity, row.Movement.RecordedAt, row.Movement.Reason, row.Movement.Department, row.Movement.ActorId
             }).Take(HistoryPageSize + 1).ToListAsync(token);
         var items = rows.Take(HistoryPageSize).Select(row => new StockMovementItem(
             row.Id, row.ProductId, row.ProductName, row.Operation.ToString(), row.Amount,
-            row.PreviousQuantity, row.Quantity, row.RecordedAt)).ToArray();
+            row.PreviousQuantity, row.Quantity, row.RecordedAt, row.Reason, row.Department, row.ActorId)).ToArray();
         var last = rows.Count > HistoryPageSize ? items[^1] : null;
         return new StockMovementPage(items, last?.RecordedAt, last?.Id);
     }
@@ -54,7 +54,7 @@ public sealed class StockStore(InventoryDbContext database)
             .ToListAsync(token);
 
     public async Task<StockResult> MoveAsync(Guid ownerId, Guid productId, Guid operationId, Guid version,
-        StockOperation operation, int amount, CancellationToken token)
+        StockOperation operation, int amount, CancellationToken token, string? reason = null, string? department = null, Guid? actor = null,string? purpose = null)
     {
         if (await ReadPreviousAsync() is { } previous)
         {
@@ -94,6 +94,14 @@ public sealed class StockStore(InventoryDbContext database)
             }
         }
 
+        if (reducesStock)
+        {
+            var allocated = await database.Set<StockPosition>().Where(x => x.OwnerId == ownerId && x.ProductId == productId)
+                .SumAsync(x => (long)x.Quantity, token);
+            if (allocated > (operation == StockOperation.Remove ? previousQuantity - amount : amount))
+                return StockResult.InsufficientStock;
+        }
+        var policy = await database.Set<ItemPolicy>().FindAsync([ownerId, productId], token);
         var result = product.MoveStock(operation, amount);
         if (result != StockResult.Saved)
         {
@@ -101,7 +109,10 @@ public sealed class StockStore(InventoryDbContext database)
         }
 
         // One SaveChanges transaction commits the balance and its immutable movement together.
-        database.Add(new StockMovement(operationId, product, operation, amount, previousQuantity));
+        database.Add(new InventoryEvent { OwnerId = ownerId, Id = operationId, ActorId = actor ?? ownerId,
+            TargetId = productId, Action = purpose ?? (department != null && operation == StockOperation.Remove ? "Consume" : operation.ToString()),
+            Details = System.Text.Json.JsonSerializer.Serialize(new { operation,amount,reason,department }) });
+        database.Add(new StockMovement(operationId, product, operation, amount, previousQuantity, reason, department, policy?.Cost, policy?.Currency, actor));
         try
         {
             await database.SaveChangesAsync(token);
@@ -116,7 +127,7 @@ public sealed class StockStore(InventoryDbContext database)
             return await ReadPreviousAsync() is { } recorded ? Replay(recorded) : StockResult.Changed;
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: StockMovementConfiguration.PrimaryKey })
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: StockMovementConfiguration.PrimaryKey or "PK_inventory_events" })
         {
             return await ReadPreviousAsync() is { } recorded ? Replay(recorded) : StockResult.OperationIdInUse;
         }
@@ -125,12 +136,12 @@ public sealed class StockStore(InventoryDbContext database)
             .SingleOrDefaultAsync(movement => movement.OwnerId == ownerId && movement.Id == operationId, token);
 
         StockResult Replay(StockMovement movement) =>
-            movement.ProductId == productId && movement.Operation == operation && movement.Amount == amount
+            movement.ProductId == productId && movement.Operation == operation && movement.Amount == amount && (movement.ActorId ?? ownerId) == (actor ?? ownerId) && movement.Reason == reason && movement.Department == department
                 ? StockResult.Saved : StockResult.OperationIdInUse;
     }
 }
 
 public sealed record RecentStockMovement(Guid ProductId, string ProductName, int QuantityChange, DateTimeOffset RecordedAt);
 public sealed record StockMovementItem(Guid Id, Guid ProductId, string ProductName, string Operation, int Amount,
-    int PreviousQuantity, int Quantity, DateTimeOffset RecordedAt);
+    int PreviousQuantity, int Quantity, DateTimeOffset RecordedAt, string? Reason, string? Department, Guid? ActorId);
 public sealed record StockMovementPage(IReadOnlyList<StockMovementItem> Items, DateTimeOffset? NextRecordedAt, Guid? NextId);

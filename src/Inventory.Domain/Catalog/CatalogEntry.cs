@@ -81,7 +81,8 @@ public sealed class CatalogEntry
             return StockResult.InvalidQuantity;
         }
 
-        if (operation == StockOperation.Remove && !IsActive)
+        if (!IsActive && (operation == StockOperation.Remove
+            || (operation == StockOperation.Adjust && amount < Quantity)))
         {
             return StockResult.Blocked;
         }

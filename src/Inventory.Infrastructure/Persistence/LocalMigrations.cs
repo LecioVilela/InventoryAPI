@@ -11,7 +11,8 @@ public static class LocalMigrations
         "20261207193704_CreateCategories",
         "20261210231316_CreateCatalogAndStock",
         "20261212150423_AddProductDetails",
-        "20261212151043_IndexStockHistory"
+        "20261212151043_IndexStockHistory",
+        "20261212224721_InventoryOperations"
     };
 
     public static void ValidateHistory(IEnumerable<string> migrations, IEnumerable<string> applied)

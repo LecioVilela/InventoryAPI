@@ -13,12 +13,7 @@ public sealed class CatalogStore(InventoryDbContext database)
     public async Task<CatalogPage> ListAsync(Guid ownerId, CatalogKind kind, bool? isActive, int page, CancellationToken token,
         bool outOfStock = false, string? search = null, bool lowStock = false, bool includeUnavailableInLowStock = false)
     {
-        var query = ReadEntries(Entries(ownerId, kind));
-        if (kind == CatalogKind.Product && !string.IsNullOrWhiteSpace(search))
-        {
-            var normalizedSearch = search.Trim().ToUpperInvariant();
-            query = query.Where(row => row.Entry.NormalizedName.Contains(normalizedSearch));
-        }
+        var query = ReadEntries(SearchEntries(ownerId, kind, search));
         if (outOfStock)
         {
             query = query.Where(row => row.Entry.Quantity == 0);
@@ -39,9 +34,9 @@ public sealed class CatalogStore(InventoryDbContext database)
     }
 
     public async Task<CatalogSummary> SummarizeAsync(Guid ownerId, CatalogKind kind, CancellationToken token,
-        bool includeUnavailableInLowStock = false)
+        bool includeUnavailableInLowStock = false, string? search = null)
     {
-        var counts = await ReadEntries(Entries(ownerId, kind)).GroupBy(row => new
+        var counts = await ReadEntries(SearchEntries(ownerId, kind, search)).GroupBy(row => new
             {
                 Available = row.IsActive,
                 OutOfStock = kind == CatalogKind.Product && row.Entry.Quantity == 0,
@@ -126,6 +121,14 @@ public sealed class CatalogStore(InventoryDbContext database)
     private IQueryable<CatalogEntry> Entries(Guid ownerId, CatalogKind kind) =>
         database.Set<CatalogEntry>().Where(entry => entry.OwnerId == ownerId && entry.Kind == kind);
 
+    private IQueryable<CatalogEntry> SearchEntries(Guid ownerId, CatalogKind kind, string? search)
+    {
+        var entries = Entries(ownerId, kind);
+        if (string.IsNullOrWhiteSpace(search)) return entries;
+        var normalized = search.Trim().ToUpperInvariant();
+        return entries.Where(entry => entry.NormalizedName.Contains(normalized));
+    }
+
     private IQueryable<CatalogReadRow> ReadEntries(IQueryable<CatalogEntry> entries) =>
         from entry in entries
         join category in database.Set<Category>()
@@ -192,6 +195,8 @@ public sealed class CatalogStore(InventoryDbContext database)
     {
         try
         {
+            database.Audit(entry.OwnerId,entry.Id,entry.Kind + (database.Entry(entry).State == EntityState.Added ? " created" : " updated"),
+                System.Text.Json.JsonSerializer.Serialize(new { entry.Name,entry.IsActive,entry.SupplierId,entry.CategoryId,entry.MinimumQuantity }));
             await database.SaveChangesAsync(token);
         }
         catch (DbUpdateConcurrencyException)

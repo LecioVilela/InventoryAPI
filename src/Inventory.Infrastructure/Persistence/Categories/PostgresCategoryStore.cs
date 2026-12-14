@@ -10,6 +10,7 @@ internal sealed class PostgresCategoryStore(InventoryDbContext database) : ICate
     public async Task<bool> TryAddAsync(Category category, CancellationToken cancellationToken)
     {
         database.Set<Category>().Add(category);
+        database.Audit(category.OwnerId,category.Id,"Category created",category.Name);
         try
         {
             await database.SaveChangesAsync(cancellationToken);
@@ -58,6 +59,7 @@ internal sealed class PostgresCategoryStore(InventoryDbContext database) : ICate
     {
         try
         {
+            await using var tx = await database.Database.BeginTransactionAsync(cancellationToken);
             var updated = await database.Set<Category>()
                 .Where(row => row.OwnerId == category.OwnerId && row.Id == category.Id && row.Version == expectedVersion)
                 .ExecuteUpdateAsync(setters => setters
@@ -66,7 +68,11 @@ internal sealed class PostgresCategoryStore(InventoryDbContext database) : ICate
                     .SetProperty(row => row.IsActive, category.IsActive)
                     .SetProperty(row => row.Version, category.Version), cancellationToken);
 
-            return updated == 1 ? CategoryWriteStatus.Saved : CategoryWriteStatus.VersionMismatch;
+            if (updated != 1) return CategoryWriteStatus.VersionMismatch;
+            database.Audit(category.OwnerId,category.Id,"Category updated",System.Text.Json.JsonSerializer.Serialize(new {category.Name,category.IsActive}));
+            await database.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return CategoryWriteStatus.Saved;
         }
         catch (PostgresException exception) when (IsDuplicateName(exception))
         {

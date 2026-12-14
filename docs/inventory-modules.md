@@ -1,6 +1,6 @@
 # Products, Stock and Suppliers
 
-All routes require the authenticated owner's Bearer token. Data is scoped by the subject of that token. Lists accept `page` (starting at 1) and optional `isActive`, and return `items`, `page` and `hasNextPage`. Each `/summary` returns `activeCount` and `inactiveCount` across all pages for that owner.
+All routes require the authenticated owner's Bearer token. Data is scoped by the subject of that token. Lists accept `page` (starting at 1) and optional `isActive`, and return `items`, `page` and `hasNextPage`. Each `/summary` returns `activeCount` and `inactiveCount` across all pages for that owner. Products and Suppliers support the same optional `search` term on the list and its summary. Counts apply to all matching names before the status filter.
 
 | Route | Operations |
 | --- | --- |
@@ -28,7 +28,7 @@ Send `POST /api/stock/{productId}/movements` with:
 }
 ```
 
-Use the product's current `version`. `amount` is required. `Add` and `Remove` take a positive unit quantity. `Adjust` sets the physical quantity and accepts an explicit zero. A successful write returns 204. Retrying the same movement with the same operation ID does not apply it twice. Concurrent updates with stale versions return 412. Insufficient stock or removal from an inactive product returns 409.
+Use the product's current `version`. `amount` is required. `Add` and `Remove` take a positive unit quantity. `Adjust` sets the physical quantity and accepts an explicit zero. A successful write returns 204. Retrying the same movement with the same operation ID does not apply it twice. Concurrent updates with stale versions return 412. Insufficient stock, a removal or a downward adjustment on a manually blocked product returns 409. The optional `reason` (up to 160 characters) and `department` (up to 80 characters) are part of the recorded movement and must remain the same on retry.
 
 For product history, include the same optional `productId` on every page. For history, request `/api/stock/movements` and pass both `nextRecordedAt` as `before` and `nextId` as `beforeId` to fetch the next page. Null cursor values mean there are no more pages. The history contains only movements that were actually recorded; product names are their current names.
 

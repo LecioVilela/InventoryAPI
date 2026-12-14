@@ -115,7 +115,7 @@ public sealed class CategoriesController(CategoryService categories) : Controlle
         return MutationResponse(await categories.SetStatusAsync(OwnerId, id, request.IsActive, version, cancellationToken));
     }
 
-    private Guid OwnerId => Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
+    private Guid OwnerId => HttpContext?.Items["WorkspaceOwner"] is Guid owner ? owner : Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
 
     private ActionResult? ValidateName(string name)
     {

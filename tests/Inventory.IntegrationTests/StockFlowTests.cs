@@ -10,6 +10,26 @@ namespace Inventory.IntegrationTests;
 [Category("PostgreSQL")]
 public sealed class StockFlowTests
 {
+    [TestCase("products")]
+    [TestCase("suppliers")]
+    public async Task SearchRestrictsBothListAndSummary(string module)
+    {
+        using var factory = new InventoryApiFactory();
+        using var app = PostgresIntegrationTests.WithRuntimeConnection(factory,
+            PostgresIntegrationTests.GetTestConnection("InventoryTest", "inventory_test_app"));
+        using var owner = await CreateOwnerAsync(app);
+        foreach (var name in new[] { "First 50% Tape", "Second 50x Tape" })
+        {
+            using var response = await owner.PostAsJsonAsync($"/api/{module}", new { name });
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+        var list = await owner.GetFromJsonAsync<JsonElement>($"/api/{module}?search=50%25%20tA");
+        var summary = await owner.GetFromJsonAsync<JsonElement>($"/api/{module}/summary?search=50%25%20tA");
+        Assert.That(list.GetProperty("items").GetArrayLength(), Is.EqualTo(1));
+        Assert.That(list.GetProperty("items")[0].GetProperty("name").GetString(), Is.EqualTo("First 50% Tape"));
+        Assert.That(summary.GetProperty("activeCount").GetInt32() + summary.GetProperty("inactiveCount").GetInt32(), Is.EqualTo(1));
+    }
+
     [Test]
     public async Task LowStockIncludesAvailablePositiveBalancesAtOrBelowMinimum()
     {
@@ -497,10 +517,10 @@ public sealed class StockFlowTests
         client.PostAsJsonAsync($"/api/stock/{id}/movements",
             new { operationId = Guid.NewGuid(), version = product.GetProperty("version").GetGuid(), operation, amount });
 
-    private static async Task<HttpClient> CreateOwnerAsync(WebApplicationFactory<Program> app)
+    internal static async Task<HttpClient> CreateOwnerAsync(WebApplicationFactory<Program> app, string? address = null)
     {
         var client = app.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
-        var email = $"stock-{Guid.NewGuid():N}@example.test";
+        var email = address ?? $"stock-{Guid.NewGuid():N}@example.test";
         const string password = "synthetic-stock-password";
         using var registration = await client.PostAsJsonAsync("/api/users", new { username = "Demo User", email, password });
         Assert.That(registration.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));

@@ -100,6 +100,199 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Catalog.InventoryEvent", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("Recorded")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OwnerId", "Id");
+
+                    b.HasIndex("OwnerId", "Recorded");
+
+                    b.ToTable("inventory_events", "inventory");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.ItemPolicy", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Barcode")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Cost")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("LastPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("LeadDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Maximum")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinimumOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Safety")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sku")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Supply")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OwnerId", "ProductId");
+
+                    b.HasIndex("OwnerId", "Barcode")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerId", "Sku")
+                        .IsUnique();
+
+                    b.ToTable("item_policies", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_item_policy", "\"Cost\" >= 0 AND \"Safety\" >= 0 AND \"Maximum\" >= 0 AND \"LeadDays\" >= 0 AND \"MinimumOrder\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.Membership", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Accepted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Organization")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OwnerId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("memberships", "inventory");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.Purchase", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Discount")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateOnly?>("Expected")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Freight")
+                        .HasColumnType("numeric");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("numeric");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Received")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Requested")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OwnerId", "Id");
+
+                    b.HasIndex("OwnerId", "GroupId");
+
+                    b.HasIndex("OwnerId", "ProductId");
+
+                    b.HasIndex("OwnerId", "SupplierId");
+
+                    b.ToTable("purchase_lines", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_quantity", "\"Requested\" > 0 AND \"Received\" BETWEEN 0 AND \"Requested\" AND \"Price\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Catalog.StockMovement", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -110,9 +303,18 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Amount")
                         .HasColumnType("integer")
                         .HasColumnName("amount");
+
+                    b.Property<string>("Currency")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Department")
+                        .HasColumnType("text");
 
                     b.Property<int>("Operation")
                         .HasColumnType("integer")
@@ -130,9 +332,15 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
 
+                    b.Property<string>("Reason")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("RecordedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recorded_at");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasColumnType("numeric");
 
                     b.HasKey("OwnerId", "Id")
                         .HasName("pk_stock_movements");
@@ -145,6 +353,103 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_stock_movement_quantities", "amount >= 0 AND previous_quantity >= 0 AND quantity >= 0 AND operation BETWEEN 1 AND 3");
                         });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.StockPosition", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Bin")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("Expires")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Lot")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("Manufactured")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Reserved")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Warehouse")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("OwnerId", "Id");
+
+                    b.HasIndex("OwnerId", "ProductId", "Warehouse", "Bin", "Lot")
+                        .IsUnique();
+
+                    b.ToTable("stock_positions", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_position", "\"Quantity\" >= 0 AND \"Reserved\" BETWEEN 0 AND \"Quantity\"");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.SupplierProfile", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Contact")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text");
+
+                    b.Property<int>("LeadDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LegalName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TaxNumber")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Terms")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OwnerId", "SupplierId");
+
+                    b.ToTable("supplier_profiles", "inventory");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Categories.Category", b =>
@@ -243,11 +548,73 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Catalog.ItemPolicy", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalog.CatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "ProductId")
+                        .HasPrincipalKey("OwnerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.Membership", b =>
+                {
+                    b.HasOne("Inventory.Domain.Users.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Inventory.Domain.Users.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.Purchase", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalog.CatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "ProductId")
+                        .HasPrincipalKey("OwnerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Inventory.Domain.Catalog.CatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "SupplierId")
+                        .HasPrincipalKey("OwnerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Inventory.Domain.Catalog.StockMovement", b =>
                 {
                     b.HasOne("Inventory.Domain.Catalog.CatalogEntry", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.StockPosition", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalog.CatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "ProductId")
+                        .HasPrincipalKey("OwnerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalog.SupplierProfile", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalog.CatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "SupplierId")
+                        .HasPrincipalKey("OwnerId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -14,7 +14,7 @@ namespace Inventory.API.Controllers;
 [Route("api/stock")]
 public sealed class StockController(CatalogStore catalog, StockStore stock) : ControllerBase
 {
-    private Guid OwnerId => Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
+    private Guid OwnerId => HttpContext?.Items["WorkspaceOwner"] is Guid owner ? owner : Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
 
     [HttpGet]
     public async Task<ActionResult<CatalogPage>> List(CancellationToken token,
@@ -66,7 +66,12 @@ public sealed class StockController(CatalogStore catalog, StockStore stock) : Co
             return ValidationProblem();
         }
 
-        var result = await stock.MoveAsync(OwnerId, id, request.OperationId, request.Version, operation, amount, token);
+        if (request.Reason?.Contains('\0') == true || request.Department?.Contains('\0') == true
+            || request.Purpose is not (null or "Discard" or "Return in" or "Return to supplier" or "Convert units")
+            || request.Purpose is "Discard" or "Return to supplier" && operation != StockOperation.Remove
+            || request.Purpose == "Return in" && operation != StockOperation.Add) return BadRequest();
+        if (operation == StockOperation.Adjust && HttpContext.Items["WorkspaceRole"] is "Operator") return Forbid();
+        var result = await stock.MoveAsync(OwnerId, id, request.OperationId, request.Version, operation, amount, token, request.Reason?.Trim(), string.IsNullOrWhiteSpace(request.Department) ? null : request.Department.Trim(), Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!),request.Purpose);
         return result switch
         {
             StockResult.Saved => NoContent(),

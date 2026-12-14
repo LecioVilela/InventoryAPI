@@ -18,6 +18,7 @@ builder.Services.AddSerilog((_, logging) => logging
     .Enrich.FromLogContext()
     .WriteTo.Console());
 builder.Services.AddControllers();
+builder.Services.AddDataProtection();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddInventoryPersistence();
@@ -113,6 +114,7 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<WorkspaceAccess>();
 app.MapControllers().RequireAuthorization();
 app.Run();
 
