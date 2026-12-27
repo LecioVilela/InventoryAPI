@@ -13,7 +13,9 @@ namespace Inventory.API.Controllers;
 [Authorize]
 public abstract class CatalogController(CatalogStore store, CatalogKind kind) : ControllerBase
 {
-    private Guid OwnerId => HttpContext?.Items["WorkspaceOwner"] is Guid owner ? owner : Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
+    protected CatalogStore Store => store;
+
+    protected Guid OwnerId => HttpContext?.Items["WorkspaceOwner"] is Guid owner ? owner : Guid.Parse(User.FindFirstValue(InventoryJwt.SubjectClaim)!);
 
     [HttpGet]
     public async Task<ActionResult<CatalogPage>> List(CancellationToken token,
@@ -56,7 +58,14 @@ public abstract class CatalogController(CatalogStore store, CatalogKind kind) : 
             return ValidationProblem();
         }
 
-        var result = await store.CreateAsync(OwnerId, kind, request.Name, request.Presentation, request.CategoryId, productDetails, token);
+        var barcode = ProductGtin.Normalize(request.Barcode);
+        if (request.Barcode is not null && (kind != CatalogKind.Product || barcode is null || request.CategoryId is null))
+        {
+            ModelState.AddModelError("barcode", "Select an active category and provide a valid product GTIN.");
+            return ValidationProblem();
+        }
+
+        var result = await store.CreateAsync(OwnerId, kind, request.Name, request.Presentation, request.CategoryId, productDetails, token, barcode);
         if (result.Item is not { } item)
         {
             return WriteResponse(result);
@@ -71,6 +80,11 @@ public abstract class CatalogController(CatalogStore store, CatalogKind kind) : 
     {
         if (!ValidateDetails(request, out var productDetails))
         {
+            return ValidationProblem();
+        }
+        if (request.Barcode is not null)
+        {
+            ModelState.AddModelError("barcode", "Edit barcodes in item settings.");
             return ValidationProblem();
         }
         if (ReadVersion(out var version) is { } error)
@@ -145,6 +159,7 @@ public abstract class CatalogController(CatalogStore store, CatalogKind kind) : 
         CatalogWriteStatus.NotFound => Problem(statusCode: 404, title: "Record not found."),
         CatalogWriteStatus.Changed => Problem(statusCode: 412, title: "The record changed. Refresh and try again."),
         CatalogWriteStatus.DuplicateName => Problem(statusCode: 409, title: "A record with this name already exists."),
+        CatalogWriteStatus.DuplicateBarcode => Problem(statusCode: 409, title: "A product with this barcode already exists."),
         CatalogWriteStatus.InvalidCategory => InvalidCategory(),
         CatalogWriteStatus.InvalidSupplier => InvalidSupplier(),
         _ => throw new InvalidOperationException("Unknown catalog write status.")

@@ -46,3 +46,9 @@ dotnet run --project src/Inventory.API --launch-profile InventoryAPI
 ```
 
 See [PostgreSQL setup](postgresql.md) for connection names, review requirements and recovery.
+
+## Catálogos públicos de produtos
+
+Na tela **Products**, digite o nome ou código e toque em **Search public catalogs**. Em **New product**, o campo aceita o mesmo texto e o leitor preenche o código. Revise os dados, selecione uma categoria ativa e confirme em **Save product**. O produto é criado com saldo zero.
+
+A consulta por GTIN verifica primeiro o inventário selecionado, depois o [UPCitemdb](https://www.upcitemdb.com/wp/docs/main/development/plan/) e, quando necessário, o [Open Food Facts](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/). A busca por nome consulta ambos, remove duplicatas por GTIN e retorna até dez opções. As consultas de leitura não exigem conta nem token. Em uma implantação, configure o contato do app em `ProductCatalog:ContactEmail` para identificar o cliente ao Open Food Facts. Os dados desse catálogo são licenciados sob ODbL.

@@ -17,10 +17,11 @@ public sealed partial class OperationsController
     {
         if (term.Contains('\0')) return BadRequest();
         var q = term.Trim().ToUpperInvariant();
+        var barcodes = ProductGtin.SearchValues(q);
         var matches = await (from entry in db.Set<CatalogEntry>()
             join i in db.Set<ItemPolicy>() on new { entry.OwnerId,ProductId = entry.Id } equals new { i.OwnerId,i.ProductId } into policies
             from policy in policies.DefaultIfEmpty()
-            where entry.OwnerId == Owner && (entry.NormalizedName.Contains(q) || policy.Sku == q || policy.Barcode == q)
+            where entry.OwnerId == Owner && (entry.NormalizedName.Contains(q) || policy.Sku == q || barcodes.Contains(policy.Barcode!))
             orderby entry.NormalizedName
             select new { entry.Id,entry.Name,kind = entry.Kind == CatalogKind.Supplier ? "Supplier"
                 : policy != null && policy.Supply ? "Supply" : "Product",entry.Quantity }).Take(25).ToListAsync(token);

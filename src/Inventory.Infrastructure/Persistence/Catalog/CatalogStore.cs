@@ -54,16 +54,53 @@ public sealed class CatalogStore(InventoryDbContext database)
     public Task<CatalogItem?> FindAsync(Guid ownerId, CatalogKind kind, Guid id, CancellationToken token) =>
         Describe(ReadEntries(Entries(ownerId, kind).Where(entry => entry.Id == id))).SingleOrDefaultAsync(token);
 
+    public async Task<Dictionary<string, BarcodedProduct>> FindBarcodedProductsAsync(Guid ownerId,
+        IEnumerable<string> barcodes, CancellationToken token)
+    {
+        var variants = barcodes.SelectMany(ProductGtin.SearchValues).Distinct().ToArray();
+        var rows = await database.Set<ItemPolicy>().Where(policy => policy.OwnerId == ownerId && policy.Barcode != null
+                && variants.Contains(policy.Barcode))
+            .Join(Entries(ownerId, CatalogKind.Product), policy => policy.ProductId, product => product.Id,
+                (policy, product) => new { product.Id, product.Name, policy.Barcode })
+            .OrderBy(product => product.Id)
+            .Select(product => new BarcodedProduct(product.Id, product.Name, product.Barcode!)).ToListAsync(token);
+
+        return rows.GroupBy(product => ProductGtin.Normalize(product.Barcode)!)
+            .ToDictionary(group => group.Key, group => group.First());
+    }
+
+    public Task<Dictionary<string, Category>> FindActiveCategorySuggestionsAsync(Guid ownerId, string[] names, CancellationToken token) =>
+        database.Set<Category>().AsNoTracking()
+            .Where(category => category.OwnerId == ownerId && category.IsActive && names.Contains(category.NormalizedName))
+            .ToDictionaryAsync(category => category.NormalizedName, token);
+
     public async Task<CatalogWrite> CreateAsync(Guid ownerId, CatalogKind kind, string name, string? presentation,
-        Guid? categoryId, CatalogProductDetails productDetails, CancellationToken token)
+        Guid? categoryId, CatalogProductDetails productDetails, CancellationToken token, string? barcode = null)
     {
         if (!await OwnsCategoryAsync(ownerId, categoryId, token))
         {
             return new(CatalogWriteStatus.InvalidCategory);
         }
 
-        await using var transaction = productDetails.SupplierId.HasValue
+        await using var transaction = productDetails.SupplierId.HasValue || barcode is not null
             ? await database.Database.BeginTransactionAsync(token) : null;
+        if (barcode is not null)
+        {
+            if (categoryId is not Guid activeCategoryId || !await database.Database.SqlQuery<bool>($"""
+                SELECT is_active AS "Value" FROM inventory.categories
+                WHERE id = {activeCategoryId} AND owner_id = {ownerId}
+                FOR SHARE
+                """).SingleOrDefaultAsync(token))
+            {
+                return new(CatalogWriteStatus.InvalidCategory);
+            }
+
+            if ((await FindBarcodedProductsAsync(ownerId, [barcode], token)).Count > 0)
+            {
+                return new(CatalogWriteStatus.DuplicateBarcode);
+            }
+        }
+
         if (productDetails.SupplierId is Guid supplierId && !await LockActiveSupplierAsync(ownerId, supplierId, token))
         {
             return new(CatalogWriteStatus.InvalidSupplier);
@@ -75,6 +112,16 @@ public sealed class CatalogStore(InventoryDbContext database)
             entry.SetProductDetails(productDetails.MinimumQuantity, productDetails.SupplierId);
         }
         database.Add(entry);
+        if (barcode is not null)
+        {
+            database.Add(new ItemPolicy
+            {
+                OwnerId = ownerId,
+                ProductId = entry.Id,
+                Barcode = barcode,
+                Maximum = productDetails.MinimumQuantity ?? 0
+            });
+        }
         var result = await SaveAsync(entry, token);
         if (result.Status == CatalogWriteStatus.Saved && transaction is not null)
         {
@@ -209,6 +256,12 @@ public sealed class CatalogStore(InventoryDbContext database)
             return new(CatalogWriteStatus.DuplicateName);
         }
 
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_item_policies_OwnerId_Barcode" })
+        {
+            return new(CatalogWriteStatus.DuplicateBarcode);
+        }
+
         return new(CatalogWriteStatus.Saved, await FindAsync(entry.OwnerId, entry.Kind, entry.Id, token));
     }
 
@@ -223,11 +276,12 @@ public sealed class CatalogStore(InventoryDbContext database)
     }
 }
 
+public sealed record BarcodedProduct(Guid Id, string Name, string Barcode);
 public sealed record CatalogItem(Guid Id, string Name, string? Presentation, Guid? CategoryId,
     string? CategoryName, bool IsActive, Guid Version, int Quantity, bool IsManuallyBlocked, bool IsBlockedByCategory,
     int? MinimumQuantity, Guid? SupplierId, string? SupplierName);
 public sealed record CatalogProductDetails(bool HasMinimumQuantity, int? MinimumQuantity, bool HasSupplierId, Guid? SupplierId);
 public sealed record CatalogPage(IReadOnlyList<CatalogItem> Items, int Page, bool HasNextPage);
 public sealed record CatalogSummary(int ActiveCount, int InactiveCount, int OutOfStockCount, int LowStockCount);
-public enum CatalogWriteStatus { Saved, NotFound, Changed, DuplicateName, InvalidCategory, InvalidSupplier }
+public enum CatalogWriteStatus { Saved, NotFound, Changed, DuplicateName, DuplicateBarcode, InvalidCategory, InvalidSupplier }
 public sealed record CatalogWrite(CatalogWriteStatus Status, CatalogItem? Item = null);
