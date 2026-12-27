@@ -50,8 +50,9 @@ public sealed partial class OperationsController(InventoryDbContext db) : Contro
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().ToUpperInvariant();
-            if (Guid.TryParse(term,out var itemId)) query = query.Where(x => x.p.Id == itemId || x.policy.Barcode == term || x.policy.Sku == term);
-            else query = query.Where(x => x.p.NormalizedName.Contains(term) || x.policy.Sku == term || x.policy.Barcode == term);
+            var barcodes = ProductGtin.SearchValues(term);
+            if (Guid.TryParse(term,out var itemId)) query = query.Where(x => x.p.Id == itemId || barcodes.Contains(x.policy.Barcode!) || x.policy.Sku == term);
+            else query = query.Where(x => x.p.NormalizedName.Contains(term) || x.policy.Sku == term || barcodes.Contains(x.policy.Barcode!));
         }
         var items = await query.OrderBy(x => x.p.NormalizedName).ThenBy(x => x.p.Id)
             .Skip((page - 1) * 50).Take(50).ToListAsync(token);
@@ -94,6 +95,18 @@ public sealed partial class OperationsController(InventoryDbContext db) : Contro
         if (input.Maximum < (product.MinimumQuantity ?? 0) || input.Safety < 0 || input.Safety > input.Maximum
             || input.LeadDays is < 0 or > 3650 || input.MinimumOrder < 0 || input.Cost is < 0 or > 1000000000m)
             return BadRequest();
+        var barcode = Normalize(input.Barcode);
+        if (ProductGtin.Normalize(barcode) is { } gtin)
+        {
+            var variants = ProductGtin.SearchValues(gtin);
+            if (await db.Set<ItemPolicy>().AnyAsync(policy => policy.OwnerId == Owner && policy.ProductId != id
+                && variants.Contains(policy.Barcode!), token))
+            {
+                return Conflict(new { error = "A product with this barcode already exists." });
+            }
+            barcode = gtin;
+        }
+
         var policy = await db.Set<ItemPolicy>().FindAsync([Owner,id], token);
         if ((policy?.Version ?? Guid.Empty) != input.Version) return StatusCode(412);
         if (policy is null)
@@ -106,7 +119,7 @@ public sealed partial class OperationsController(InventoryDbContext db) : Contro
         policy.Version = Guid.NewGuid();
         policy.Supply = input.Supply;
         policy.Sku = Normalize(input.Sku);
-        policy.Barcode = Normalize(input.Barcode);
+        policy.Barcode = barcode;
         policy.Unit = input.Unit.Trim();
         policy.Maximum = input.Maximum;
         policy.Safety = input.Safety;

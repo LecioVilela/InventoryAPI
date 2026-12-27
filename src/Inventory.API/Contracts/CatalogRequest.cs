@@ -5,6 +5,8 @@ namespace Inventory.API.Contracts;
 
 public sealed record CatalogRequest([Required] string Name, string? Presentation, Guid? CategoryId)
 {
+    public string? Barcode { get; init; }
+
     private int? _minimumQuantity;
     private Guid? _supplierId;
 

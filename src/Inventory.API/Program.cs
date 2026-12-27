@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Inventory.API.Authentication;
 using Inventory.API.Hosting;
+using Inventory.API.Integrations;
 using Inventory.Application.Categories;
 using Inventory.Application.Users;
 using Inventory.Infrastructure.Persistence;
@@ -18,6 +19,18 @@ builder.Services.AddSerilog((_, logging) => logging
     .Enrich.FromLogContext()
     .WriteTo.Console());
 builder.Services.AddControllers();
+builder.Services.AddHttpClient<PublicProductCatalog>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(6);
+    client.MaxResponseContentBufferSize = 512 * 1024;
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("InventoryAPI/1.0");
+    if (builder.Configuration["ProductCatalog:ContactEmail"] is { Length: > 0 } email)
+    {
+        client.DefaultRequestHeaders.UserAgent.TryParseAdd($"({email})");
+    }
+})
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddDataProtection();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
